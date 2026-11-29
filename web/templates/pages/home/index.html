@@ -1,6 +1,94 @@
 {{define "content"}}
 <div class="page-header">
-  <h1>Home</h1>
+  <div>
+    <h1>Ringkasan Operasional</h1>
+    <p class="page-subtitle">Katering Dapur Ibu · {{.today}}</p>
+  </div>
+  <div class="actions">
+    <a href="/orders/new" class="button">Tambah Pesanan</a>
+    <a href="/stock/purchases/new" class="button button--secondary">Catat Pembelian</a>
+  </div>
 </div>
 
+<div class="stack">
+  <section class="summary" aria-label="Ringkasan data">
+    <dl>
+      <div>
+        <dt>Bahan Baku</dt>
+        <dd>{{.stats.IngredientCount}} bahan</dd>
+      </div>
+      <div>
+        <dt>Resep &amp; Menu</dt>
+        <dd>{{.stats.MenuCount}} menu / {{.stats.RecipeCount}} resep</dd>
+      </div>
+      <div>
+        <dt>Pesanan Aktif</dt>
+        <dd>{{.stats.ActiveOrderCount}} pesanan ({{.stats.LockedOrderCount}} terkunci)</dd>
+      </div>
+      <div>
+        <dt>Produksi Mendatang</dt>
+        <dd>{{.stats.UpcomingPortions}} porsi ({{.stats.UpcomingDateCount}} tanggal)</dd>
+      </div>
+      <div>
+        <dt>HPP Menu Lengkap</dt>
+        <dd>{{.stats.CogsCompleteCount}} lengkap{{if .stats.CogsIncompleteCount}} · {{.stats.CogsIncompleteCount}} belum lengkap{{end}}</dd>
+      </div>
+      <div>
+        <dt>Stok Habis / Negatif</dt>
+        <dd>{{.stats.ZeroOrNegativeCount}} bahan</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section>
+    <h2 class="section-title">Jadwal Produksi Mendatang</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tanggal Produksi</th>
+            <th class="num">Jumlah Pesanan</th>
+            <th class="num">Total Porsi</th>
+            <th>Status</th>
+            <th><span class="sr-only">Aksi</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .dates}}
+          <tr>
+            <td><a href="/production/{{.Date}}"><strong>{{.Label}}</strong></a></td>
+            <td class="num">{{.OrderCount}}</td>
+            <td class="num">{{.TotalPortions}}</td>
+            <td>
+              {{if .AllLocked}}<span class="badge badge--muted">Pesanan terkunci</span>{{else}}<span class="badge">Masih dapat berubah</span>{{end}}
+            </td>
+            <td>
+              <div class="actions">
+                <a href="/production/{{.Date}}" class="button button--secondary button--sm">Produksi &amp; Belanja</a>
+              </div>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="5" class="empty">Belum ada jadwal produksi mendatang.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2 class="section-title">Navigasi Cepat Modul</h2>
+    <div class="actions" style="flex-wrap: wrap">
+      <a href="/ingredients" class="button button--secondary button--sm">Bahan Baku</a>
+      <a href="/recipes" class="button button--secondary button--sm">Resep</a>
+      <a href="/orders" class="button button--secondary button--sm">Pesanan</a>
+      <a href="/production" class="button button--secondary button--sm">Produksi &amp; Belanja</a>
+      <a href="/stock" class="button button--secondary button--sm">Stok</a>
+      <a href="/cogs" class="button button--secondary button--sm">HPP</a>
+      <a href="/reports/usage" class="button button--secondary button--sm">Laporan Pemakaian</a>
+    </div>
+  </section>
+</div>
 {{end}}

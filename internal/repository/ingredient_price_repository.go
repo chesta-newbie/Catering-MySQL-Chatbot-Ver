@@ -18,7 +18,7 @@ func NewIngredientPriceRepository(logger *logrus.Logger) *IngredientPriceReposit
 }
 
 func (p *IngredientPriceRepository) FindAllByIngedientID(tx *sql.Tx, id int64) ([]entity.IngredientPrice, error) {
-	query := `SELECT id, ingredient_id, price_per_purchase_unit, effective_from FROM ingredient_prices WHERE ingredient_id=$1 ORDER BY effective_from DESC`
+	query := `SELECT id, ingredient_id, price_per_purchase_unit, effective_from FROM ingredient_prices WHERE ingredient_id=? ORDER BY effective_from DESC`
 
 	var prices []entity.IngredientPrice
 	rows, err := tx.Query(query, id)
@@ -51,14 +51,22 @@ func (p *IngredientPriceRepository) FindAllByIngedientID(tx *sql.Tx, id int64) (
 func (p *IngredientPriceRepository) Create(tx *sql.Tx, price *entity.IngredientPrice) error {
 	query := `
         INSERT INTO ingredient_prices (ingredient_id, price_per_purchase_unit, effective_from)
-        VALUES ($1, $2, $3)
-        RETURNING id
+        VALUES (?, ?, ?)
     `
 
-	return tx.QueryRow(
+	res, err := tx.Exec(
 		query,
 		price.IngredientID,
 		price.PricePerPurchaseUnit,
 		price.EffectiveFrom,
-	).Scan(&price.ID)
+	)
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	price.ID = id
+	return nil
 }

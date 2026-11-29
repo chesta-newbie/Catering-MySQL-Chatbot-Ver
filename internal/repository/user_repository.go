@@ -18,7 +18,7 @@ func NewUserRepository(logger *logrus.Logger) *UserRepository {
 }
 
 func (r *UserRepository) FindByEmail(tx *sql.Tx, user *entity.User) error {
-	query := `SELECT id, name, email, password, role, created_at FROM users WHERE email=$1 LIMIT 1`
+	query := `SELECT id, name, email, password, role, created_at FROM users WHERE email=? LIMIT 1`
 
 	return tx.QueryRow(query, user.Email).Scan(&user.ID, &user.Name, &user.Email, &user.Password, &user.Role, &user.CreatedAt)
 }
@@ -45,13 +45,13 @@ func (r *UserRepository) FindAll(tx *sql.Tx) ([]entity.User, error) {
 }
 
 func (r *UserRepository) FindOneByID(tx *sql.Tx, user *entity.User) error {
-	query := `SELECT id, name, email, role, created_at FROM users WHERE id=$1 LIMIT 1`
+	query := `SELECT id, name, email, role, created_at FROM users WHERE id=? LIMIT 1`
 
 	return tx.QueryRow(query, user.ID).Scan(&user.ID, &user.Name, &user.Email, &user.Role, &user.CreatedAt)
 }
 
 func (r *UserRepository) ExistsByEmail(tx *sql.Tx, email string) (bool, error) {
-	query := `SELECT EXISTS (SELECT 1 FROM users WHERE email=$1)`
+	query := `SELECT EXISTS (SELECT 1 FROM users WHERE email=?)`
 
 	var exists bool
 	if err := tx.QueryRow(query, email).Scan(&exists); err != nil {
@@ -64,30 +64,42 @@ func (r *UserRepository) ExistsByEmail(tx *sql.Tx, email string) (bool, error) {
 func (r *UserRepository) Create(tx *sql.Tx, user *entity.User) error {
 	query := `
         INSERT INTO users (name, email, password, role)
-        VALUES ($1, $2, $3, $4)
-        RETURNING id, created_at
+        VALUES (?, ?, ?, ?)
     `
 
-	return tx.QueryRow(query, user.Name, user.Email, user.Password, user.Role).Scan(&user.ID, &user.CreatedAt)
+	res, err := tx.Exec(query, user.Name, user.Email, user.Password, user.Role)
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	user.ID = id
+	return tx.QueryRow(`SELECT created_at FROM users WHERE id=?`, user.ID).Scan(&user.CreatedAt)
 }
 
 func (r *UserRepository) Update(tx *sql.Tx, user *entity.User) error {
-	query := `UPDATE users SET name=$1, role=$2 WHERE id=$3 RETURNING id, name, email, role, created_at`
+	query := `UPDATE users SET name=?, role=? WHERE id=?`
 
-	return tx.QueryRow(query, user.Name, user.Role, user.ID).Scan(
+	_, err := tx.Exec(query, user.Name, user.Role, user.ID)
+	if err != nil {
+		return err
+	}
+	return tx.QueryRow(`SELECT id, name, email, role, created_at FROM users WHERE id=?`, user.ID).Scan(
 		&user.ID, &user.Name, &user.Email, &user.Role, &user.CreatedAt,
 	)
 }
 
 func (r *UserRepository) UpdatePassword(tx *sql.Tx, user *entity.User) error {
-	query := `UPDATE users SET password=$1 WHERE id=$2`
+	query := `UPDATE users SET password=? WHERE id=?`
 
 	_, err := tx.Exec(query, user.Password, user.ID)
 	return err
 }
 
 func (r *UserRepository) Delete(tx *sql.Tx, user *entity.User) error {
-	query := `DELETE FROM users WHERE id=$1`
+	query := `DELETE FROM users WHERE id=?`
 
 	_, err := tx.Exec(query, user.ID)
 	return err

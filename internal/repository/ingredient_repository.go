@@ -18,7 +18,7 @@ func NewIngredientRepository(logger *logrus.Logger) *IngredientRepository {
 }
 
 func (p *IngredientRepository) FindAll(tx *sql.Tx) ([]entity.Ingredient, error) {
-	query := `SELECT id, name, base_unit, purchase_unit, base_qty_per_purchase_unit FROM ingredients`
+	query := `SELECT id, name, base_unit, purchase_unit, CAST(base_qty_per_purchase_unit AS SIGNED) FROM ingredients`
 
 	var ingredients []entity.Ingredient
 
@@ -52,21 +52,29 @@ func (p *IngredientRepository) FindAll(tx *sql.Tx) ([]entity.Ingredient, error) 
 func (p *IngredientRepository) Create(tx *sql.Tx, ingredient *entity.Ingredient) error {
 	query := `
         INSERT INTO ingredients (name, base_unit, purchase_unit, base_qty_per_purchase_unit)
-        VALUES ($1, $2, $3, $4)
-        RETURNING id
+        VALUES (?, ?, ?, ?)
     `
 
-	return tx.QueryRow(
+	res, err := tx.Exec(
 		query,
 		ingredient.Name,
 		ingredient.BaseUnit,
 		ingredient.PurchaseUnit,
 		ingredient.BaseQtyPerPurchaseUnit,
-	).Scan(&ingredient.ID)
+	)
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	ingredient.ID = id
+	return nil
 }
 
 func (p *IngredientRepository) FindOneByID(tx *sql.Tx, ingredient *entity.Ingredient) error {
-	query := `SELECT id, name, base_unit, purchase_unit, base_qty_per_purchase_unit FROM ingredients WHERE id=$1 LIMIT 1`
+	query := `SELECT id, name, base_unit, purchase_unit, CAST(base_qty_per_purchase_unit AS SIGNED) FROM ingredients WHERE id=? LIMIT 1`
 
 	return tx.QueryRow(
 		query,
@@ -80,7 +88,7 @@ func (p *IngredientRepository) FindOneByID(tx *sql.Tx, ingredient *entity.Ingred
 }
 
 func (p *IngredientRepository) ExistsByName(tx *sql.Tx, name string) (bool, error) {
-	query := `SELECT EXISTS (SELECT 1 FROM ingredients WHERE name=$1)`
+	query := `SELECT EXISTS (SELECT 1 FROM ingredients WHERE name=?)`
 
 	var exists bool
 	if err := tx.QueryRow(query, name).Scan(&exists); err != nil {
@@ -91,14 +99,21 @@ func (p *IngredientRepository) ExistsByName(tx *sql.Tx, name string) (bool, erro
 }
 
 func (p *IngredientRepository) Update(tx *sql.Tx, ingredient *entity.Ingredient) error {
-	query := `UPDATE ingredients SET name=$1, base_unit=$2, purchase_unit=$3, base_qty_per_purchase_unit=$4 WHERE id=$5 RETURNING id, name, base_unit, purchase_unit, base_qty_per_purchase_unit`
+	query := `UPDATE ingredients SET name=?, base_unit=?, purchase_unit=?, base_qty_per_purchase_unit=? WHERE id=?`
 
-	return tx.QueryRow(
+	_, err := tx.Exec(
 		query,
 		ingredient.Name,
 		ingredient.BaseUnit,
 		ingredient.PurchaseUnit,
 		ingredient.BaseQtyPerPurchaseUnit,
+		ingredient.ID,
+	)
+	if err != nil {
+		return err
+	}
+	return tx.QueryRow(
+		`SELECT id, name, base_unit, purchase_unit, CAST(base_qty_per_purchase_unit AS SIGNED) FROM ingredients WHERE id=?`,
 		ingredient.ID,
 	).Scan(
 		&ingredient.ID,
@@ -109,7 +124,7 @@ func (p *IngredientRepository) Update(tx *sql.Tx, ingredient *entity.Ingredient)
 }
 
 func (p *IngredientRepository) Delete(tx *sql.Tx, ingredient *entity.Ingredient) error {
-	query := `DELETE FROM ingredients WHERE id=$1`
+	query := `DELETE FROM ingredients WHERE id=?`
 
 	_, err := tx.Exec(query, ingredient.ID)
 	if err != nil {

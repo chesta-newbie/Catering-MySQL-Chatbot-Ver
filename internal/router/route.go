@@ -29,15 +29,15 @@ func (c *RouteConfig) Setup() {
 	fs := http.FileServer(http.Dir("web/static"))
 	c.App.Handle("/web/static/*", http.StripPrefix("/web/static/", fs))
 	
-	c.App.NotFound(c.PageHandler.HomePage)
+	c.App.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
 
 	c.SetupAuthRoutes()
 	c.SetupGuestRoutes()
 }
 
 func (c *RouteConfig) SetupGuestRoutes() {
-	c.App.Get("/", c.PageHandler.HomePage)
-
 	c.App.Get("/auth/login", c.AuthHandler.LoginForm)
 	c.App.Post("/auth/login", c.AuthHandler.Login)
 	c.App.Post("/auth/logout", c.AuthHandler.Logout)
@@ -46,6 +46,8 @@ func (c *RouteConfig) SetupGuestRoutes() {
 func (c *RouteConfig) SetupAuthRoutes() {
 	c.App.Group(func(r chi.Router) {
 		r.Use(c.AuthMiddleware.Authenticate)
+
+		r.Get("/", c.PageHandler.HomePage)
 		
 		// Ingredient
 		r.Route("/ingredients", func(r chi.Router) {

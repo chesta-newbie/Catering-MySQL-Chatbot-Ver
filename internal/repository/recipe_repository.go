@@ -25,14 +25,14 @@ func (r *RecipeRepository) ListSummaries(tx *sql.Tx, recipeType string) ([]model
 		SELECT r.id, r.name, r.type, r.yield_qty, r.yield_unit, COUNT(ri.id) AS item_count 
 		FROM recipes r 
 		LEFT JOIN recipe_items ri ON ri.recipe_id = r.id 
-		WHERE ($1 = '' OR r.type = $1) 
+		WHERE (? = '' OR r.type = ?) 
 		GROUP BY r.id 
 		ORDER BY r.name 
 	`
 
 	var recipes []model.RecipeSummary
 
-	rows, err := tx.Query(query, recipeType)
+	rows, err := tx.Query(query, recipeType, recipeType)
 	if err != nil {
 		return nil, err
 	}
@@ -63,33 +63,47 @@ func (r *RecipeRepository) ListSummaries(tx *sql.Tx, recipeType string) ([]model
 func (r *RecipeRepository) Create(tx *sql.Tx, recipe *entity.Recipe) error {
 	query := `
         INSERT INTO recipes (name, type, yield_qty, yield_unit)
-        VALUES ($1, $2, $3, $4)
-        RETURNING id
+        VALUES (?, ?, ?, ?)
     `
 
-	return tx.QueryRow(
+	res, err := tx.Exec(
 		query,
 		recipe.Name,
 		recipe.Type,
 		recipe.YieldQty,
 		recipe.YieldUnit,
-	).Scan(&recipe.ID)
+	)
+	if err != nil {
+		return err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	recipe.ID = id
+	return nil
 }
 
 func (r *RecipeRepository) Update(tx *sql.Tx, recipe *entity.Recipe) error {
 	query := `
 		UPDATE recipes
-		SET name=$1, type=$2, yield_qty=$3, yield_unit=$4
-		WHERE id=$5
-		RETURNING id, name, type, yield_qty, yield_unit
+		SET name=?, type=?, yield_qty=?, yield_unit=?
+		WHERE id=?
 	`
 
-	return tx.QueryRow(
+	_, err := tx.Exec(
 		query,
 		recipe.Name,
 		recipe.Type,
 		recipe.YieldQty,
 		recipe.YieldUnit,
+		recipe.ID,
+	)
+	if err != nil {
+		return err
+	}
+	return tx.QueryRow(
+		`SELECT id, name, type, yield_qty, yield_unit FROM recipes WHERE id=?`,
 		recipe.ID,
 	).Scan(
 		&recipe.ID,
@@ -100,7 +114,7 @@ func (r *RecipeRepository) Update(tx *sql.Tx, recipe *entity.Recipe) error {
 }
 
 func (r *RecipeRepository) Delete(tx *sql.Tx, recipe *entity.Recipe) error {
-	query := `DELETE FROM recipes WHERE id=$1`
+	query := `DELETE FROM recipes WHERE id=?`
 
 	_, err := tx.Exec(query, recipe.ID)
 	if err != nil {
@@ -111,7 +125,7 @@ func (r *RecipeRepository) Delete(tx *sql.Tx, recipe *entity.Recipe) error {
 }
 
 func (r *RecipeRepository) FindOne(tx *sql.Tx, recipe *entity.Recipe) error {
-	query := `SELECT id, name, type, yield_qty, yield_unit FROM recipes WHERE id=$1 LIMIT 1`
+	query := `SELECT id, name, type, yield_qty, yield_unit FROM recipes WHERE id=? LIMIT 1`
 
 	return tx.QueryRow(
 		query,
@@ -132,12 +146,12 @@ func (r *RecipeRepository) ListItemsByRecipeID(tx *sql.Tx, recipeID int64) ([]mo
 					CASE WHEN ri.sub_recipe_id IS NOT NULL THEN 'recipe' ELSE 'ingredient' END AS kind,
 					COALESCE(ri.sub_recipe_id, ri.ingredient_id) AS target_id,
 					COALESCE(sr.name, i.name) AS name,
-					ri.quantity::text AS quantity,
+					COALESCE(NULLIF(TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM CAST(ri.quantity AS CHAR))), ''), '0') AS quantity,
 					COALESCE(sr.yield_unit, i.base_unit) AS unit
 			FROM recipe_items ri
 			LEFT JOIN ingredients i ON i.id  = ri.ingredient_id
 			LEFT JOIN recipes sr    ON sr.id = ri.sub_recipe_id
-			WHERE ri.recipe_id = $1
+			WHERE ri.recipe_id = ?
 			ORDER BY ri.id;
 		`
 
@@ -162,7 +176,7 @@ func (r *RecipeRepository) ListSubRecipeOptions(tx *sql.Tx, ID int64) ([]model.S
 	query :=
 		`
 			WITH RECURSIVE ancestors AS (
-				SELECT recipe_id FROM recipe_items WHERE sub_recipe_id = $1
+				SELECT recipe_id FROM recipe_items WHERE sub_recipe_id = ?
 				UNION
 				SELECT ri.recipe_id
 				FROM recipe_items ri
@@ -170,13 +184,13 @@ func (r *RecipeRepository) ListSubRecipeOptions(tx *sql.Tx, ID int64) ([]model.S
 			)
 			SELECT r.id, r.name, r.yield_unit AS unit
 			FROM recipes r
-			WHERE r.id <> $1
+			WHERE r.id <> ?
 				AND r.type <> 'MENU'
 				AND r.id NOT IN (SELECT recipe_id FROM ancestors)
 			ORDER BY r.name;
 		`
 
-	rows, err := tx.Query(query, ID)
+	rows, err := tx.Query(query, ID, ID)
 	if err != nil {
 		return nil, err
 	}
@@ -196,9 +210,9 @@ func (r *RecipeRepository) ListSubRecipeOptions(tx *sql.Tx, ID int64) ([]model.S
 func (r *RecipeRepository) ExplodeToIngredients(tx *sql.Tx, recipeID int64, qty string) ([]model.IngredientRequirement, error) {
 	query := `
 			WITH RECURSIVE exploded AS (
-				SELECT r.id AS recipe_id, $2::numeric AS qty, 0 AS depth
+				SELECT r.id AS recipe_id, CAST(? AS DECIMAL(18, 4)) AS qty, 0 AS depth
 				FROM recipes r
-				WHERE r.id = $1
+				WHERE r.id = ?
 
 				UNION ALL
 
@@ -209,7 +223,7 @@ func (r *RecipeRepository) ExplodeToIngredients(tx *sql.Tx, recipeID int64, qty 
 				WHERE e.depth < 20
 			)
 			SELECT i.name,
-						SUM(e.qty / r.yield_qty * ri.quantity)::text AS quantity,
+						COALESCE(NULLIF(TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM CAST(SUM(e.qty / r.yield_qty * ri.quantity) AS CHAR))), ''), '0') AS quantity,
 						i.base_unit
 			FROM exploded e
 			JOIN recipes r       ON r.id = e.recipe_id
@@ -218,7 +232,7 @@ func (r *RecipeRepository) ExplodeToIngredients(tx *sql.Tx, recipeID int64, qty 
 			GROUP BY i.id, i.name, i.base_unit
 			ORDER BY i.name`
 
-	rows, err := tx.Query(query, recipeID, qty)
+	rows, err := tx.Query(query, qty, recipeID)
 	if err != nil {
 		return nil, err
 	}
@@ -237,19 +251,19 @@ func (r *RecipeRepository) ExplodeToIngredients(tx *sql.Tx, recipeID int64, qty 
 
 func (r *RecipeRepository) RecipeExists(tx *sql.Tx, id int64) (bool, error) {
 	var exists bool
-	err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM recipes WHERE id = $1)`, id).Scan(&exists)
+	err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM recipes WHERE id = ?)`, id).Scan(&exists)
 	return exists, err
 }
 
 func (r *RecipeRepository) IngredientExists(tx *sql.Tx, id int64) (bool, error) {
 	var exists bool
-	err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM ingredients WHERE id = $1)`, id).Scan(&exists)
+	err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM ingredients WHERE id = ?)`, id).Scan(&exists)
 	return exists, err
 }
 
 func (r *RecipeRepository) FindType(tx *sql.Tx, id int64) (string, error) {
 	var recipeType string
-	err := tx.QueryRow(`SELECT type FROM recipes WHERE id = $1`, id).Scan(&recipeType)
+	err := tx.QueryRow(`SELECT type FROM recipes WHERE id = ?`, id).Scan(&recipeType)
 	return recipeType, err
 }
 
@@ -257,13 +271,13 @@ func (r *RecipeRepository) FindType(tx *sql.Tx, id int64) (string, error) {
 func (r *RecipeRepository) WouldCreateCycle(tx *sql.Tx, recipeID, subRecipeID int64) (bool, error) {
 	query := `
 		WITH RECURSIVE ancestors AS (
-			SELECT recipe_id FROM recipe_items WHERE sub_recipe_id = $1
+			SELECT recipe_id FROM recipe_items WHERE sub_recipe_id = ?
 			UNION
 			SELECT ri.recipe_id
 			FROM recipe_items ri
 			JOIN ancestors a ON ri.sub_recipe_id = a.recipe_id
 		)
-		SELECT EXISTS (SELECT 1 FROM ancestors WHERE recipe_id = $2)`
+		SELECT EXISTS (SELECT 1 FROM ancestors WHERE recipe_id = ?)`
 
 	var cycle bool
 	err := tx.QueryRow(query, recipeID, subRecipeID).Scan(&cycle)
@@ -275,9 +289,9 @@ func (r *RecipeRepository) ItemExists(tx *sql.Tx, recipeID int64, kind string, t
 	var query string
 	switch kind {
 	case model.ItemKindIngredient:
-		query = `SELECT EXISTS (SELECT 1 FROM recipe_items WHERE recipe_id = $1 AND ingredient_id = $2)`
+		query = `SELECT EXISTS (SELECT 1 FROM recipe_items WHERE recipe_id = ? AND ingredient_id = ?)`
 	case model.ItemKindRecipe:
-		query = `SELECT EXISTS (SELECT 1 FROM recipe_items WHERE recipe_id = $1 AND sub_recipe_id = $2)`
+		query = `SELECT EXISTS (SELECT 1 FROM recipe_items WHERE recipe_id = ? AND sub_recipe_id = ?)`
 	default:
 		return false, fmt.Errorf("unknown item kind %q", kind)
 	}
@@ -301,16 +315,16 @@ func (r *RecipeRepository) AddItem(tx *sql.Tx, recipeID int64, kind string, targ
 
 	query := `
 		INSERT INTO recipe_items (recipe_id, ingredient_id, sub_recipe_id, quantity)
-		VALUES ($1, $2, $3, $4::numeric)`
+		VALUES (?, ?, ?, CAST(? AS DECIMAL(18, 4)))`
 
 	_, err := tx.Exec(query, recipeID, ingredientID, subRecipeID, quantity)
 	return err
 }
 
 func (r *RecipeRepository) UpdateItemQuantity(tx *sql.Tx, recipeID, itemID int64, quantity string) (bool, error) {
-	query := `UPDATE recipe_items SET quantity = $3::numeric WHERE id = $1 AND recipe_id = $2`
+	query := `UPDATE recipe_items SET quantity = CAST(? AS DECIMAL(18, 4)) WHERE id = ? AND recipe_id = ?`
 
-	res, err := tx.Exec(query, itemID, recipeID, quantity)
+	res, err := tx.Exec(query, quantity, itemID, recipeID)
 	if err != nil {
 		return false, err
 	}
@@ -323,7 +337,7 @@ func (r *RecipeRepository) UpdateItemQuantity(tx *sql.Tx, recipeID, itemID int64
 }
 
 func (r *RecipeRepository) DeleteItem(tx *sql.Tx, recipeID, itemID int64) (bool, error) {
-	query := `DELETE FROM recipe_items WHERE id = $1 AND recipe_id = $2`
+	query := `DELETE FROM recipe_items WHERE id = ? AND recipe_id = ?`
 
 	res, err := tx.Exec(query, itemID, recipeID)
 	if err != nil {

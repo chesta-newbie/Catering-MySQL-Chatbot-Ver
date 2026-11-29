@@ -1,10 +1,10 @@
 CREATE TABLE stock_movements (
-  id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  ingredient_id INT NOT NULL REFERENCES ingredients (id),
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  ingredient_id INT NOT NULL,
   movement_date DATE NOT NULL,
-  type TEXT NOT NULL CHECK (type IN ('PURCHASE', 'USAGE', 'ADJUSTMENT')),
-  quantity NUMERIC NOT NULL, -- PURCHASE (+), USAGE (-), ADJUSTMENT (+/-)
-  total_cost NUMERIC, -- filled for PURCHASE
+  type VARCHAR(32) NOT NULL CHECK (type IN ('PURCHASE', 'USAGE', 'ADJUSTMENT')),
+  quantity DECIMAL(18, 4) NOT NULL, -- PURCHASE (+), USAGE (-), ADJUSTMENT (+/-)
+  total_cost DECIMAL(18, 2), -- filled for PURCHASE
   production_date DATE, -- filled for USAGE
   note TEXT,
   CHECK (
@@ -17,11 +17,10 @@ CREATE TABLE stock_movements (
       quantity < 0
       AND production_date IS NOT NULL
     )
-  )
+  ),
+  FOREIGN KEY (ingredient_id) REFERENCES ingredients (id)
 );
 
 CREATE INDEX idx_stock_movements_ingredient_id ON stock_movements (ingredient_id);
 
-CREATE INDEX idx_stock_movements_usage_date ON stock_movements (production_date)
-WHERE
-  type = 'USAGE';
+CREATE INDEX idx_stock_movements_usage_date ON stock_movements (type, production_date);
