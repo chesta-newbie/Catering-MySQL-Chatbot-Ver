@@ -1,4 +1,27 @@
-.vscode
-.idea
-
+# Rahasia dan konfigurasi lokal (JANGAN PERNAH di-commit)
 .env
+.env.*
+!.env.example
+
+# Python (untuk layanan chatbot)
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Hasil build Go
+*.exe
+*.test
+*.out
+/bin/
+/tmp/
+
+# Log dan data lokal
+*.log
+
+# Editor dan OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
