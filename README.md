@@ -135,10 +135,10 @@ File `.up.sql` **wajib** dijalankan berurutan karena ada foreign key antartabel.
 | 6 | `db/migrations/20261127141354_create_table_users.up.sql` | tabel `users` |
 | 7 | `db/seed.sql` | data demo (2 akun, bahan, harga, resep, pesanan, mutasi stok) |
 
-**Via MySQL Workbench / phpMyAdmin:** buka database `catering_db`, lalu *Import* / jalankan SQL file satu per satu sesuai urutan tabel di atas.
+**Via MySQL Workbench / phpMyAdmin:** buka database `catering_db`, lalu *Import* / jalankan SQL file satu pesr satu sesuai urutan tabel di atas.
 
 **Via CLI (bash / Command Prompt):**
-
+s
 ```bash
 mysql -u root -p catering_db < db/migrations/20261113150144_create_table_ingredients.up.sql
 mysql -u root -p catering_db < db/migrations/20261113150558_create_table_ingredient_prices.up.sql

@@ -22,6 +22,7 @@ type RouteConfig struct {
 	CogsHandler        *handler.CogsHandler
 	UsageReportHandler *handler.UsageReportHandler
 	UserHandler        *handler.UserHandler
+	APIStockHandler    *handler.APIStockHandler
 	AuthMiddleware     *middleware.AuthMiddleware
 }
 
@@ -34,8 +35,9 @@ func (c *RouteConfig) Setup() {
 	})
 
 	c.SetupAuthRoutes()
+	c.SetupAPIRoutes()
 	c.SetupGuestRoutes()
-}
+}	
 
 func (c *RouteConfig) SetupGuestRoutes() {
 	c.App.Get("/auth/login", c.AuthHandler.LoginForm)
@@ -128,5 +130,13 @@ func (c *RouteConfig) SetupAuthRoutes() {
 			r.Get("/adjustments/new", c.StockHandler.NewAdjustmentPage)
 			r.Post("/adjustments", c.StockHandler.CreateAdjustment)
 		})
+	})
+}
+
+func (c *RouteConfig) SetupAPIRoutes() {
+	c.App.Route("/api/v1", func(r chi.Router) {
+		r.Use(c.AuthMiddleware.AuthenticateAPI)
+
+		r.Get("/stock", c.APIStockHandler.List)
 	})
 }

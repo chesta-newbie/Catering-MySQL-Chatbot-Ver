@@ -62,6 +62,7 @@ func Bootstrap(config *BootstrapConfig) {
 	cogsHandler := handler.NewCogsHandler(config.Logger, renderer, cogsService)
 	usageReportHandler := handler.NewUsageReportHandler(config.Logger, renderer, usageReportService)
 	userHandler := handler.NewUserHandler(config.Logger, renderer, config.Decoder, userService)
+	apiStockHandler := handler.NewAPIStockHandler(config.Logger, stockService)
 
 	// setup middleware
 	authMiddleware := middleware.NewAuthMiddleware(config.Logger, sessionRepo, renderer)
@@ -79,6 +80,7 @@ func Bootstrap(config *BootstrapConfig) {
 		CogsHandler:        cogsHandler,
 		UsageReportHandler: usageReportHandler,
 		UserHandler:        userHandler,
+		APIStockHandler:    apiStockHandler,
 		AuthMiddleware:     authMiddleware,
 	}
 
