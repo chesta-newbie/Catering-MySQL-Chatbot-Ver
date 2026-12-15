@@ -1,0 +1,316 @@
+# plan.md — Rencana Fitur Chatbot (versi agent-friendly)
+
+> Baca `AGENTS.md` lebih dulu. Aturan di sana mengikat semua tugas di bawah.
+> Kerjakan **satu tugas per sesi**, berurutan, lalu berhenti dan lapor sesuai format di `AGENTS.md` bagian 8.
+
+## Cara membaca dokumen ini
+
+- **ID tugas** `Mx.y`: satuan kerja untuk satu sesi agent.
+- **Boleh disentuh / Jangan disentuh**: batas file. Di luar daftar "boleh" = tanya dulu.
+- **Verifikasi**: bukti yang wajib dijalankan. Tanpa ini tugas tidak boleh dinyatakan selesai.
+- **🛑 TANYA DULU**: titik di mana agent wajib berhenti dan meminta konfirmasi sebelum lanjut.
+- **Status**: `[ ]` belum, `[~]` sebagian, `[x]` selesai (diisi agent hanya setelah verifikasi lolos).
+
+## Konteks proyek
+
+Sistem Perencanaan Produksi & Manajemen Stok Katering. Go (modul `golang-web`, router `chi`) + MySQL + Redis, template HTML di sisi server. Proyek portofolio pribadi: **semua solusi harus gratis**.
+
+Sudah ada: `internal/middleware/api_auth.go` (`AuthenticateAPI`), `internal/handler/api_stock_handler.go`, `internal/handler/api_response.go`, rute `GET /api/v1/stock`. Folder `chatbot/` belum ada.
+
+## Keputusan yang sudah ditetapkan (jangan diubah sendiri)
+
+| ID | Keputusan |
+|---|---|
+| D1 | Chatbot = LLM siap pakai lewat API + tool calling. **Tidak ada training**, **tidak ada text-to-SQL**. |
+| D2 | LLM tidak pernah menulis ke database. Data hanya dibaca lewat API Go; aksi tulis (opsional, M7) selalu lewat konfirmasi user dan dieksekusi service Go. |
+| D3 | Klien LLM format **OpenAI-compatible**; `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` dari env. Penyedia awal: Groq atau Gemini (free tier). |
+| D4 | Layanan chatbot: Python + FastAPI di folder `chatbot/`. |
+| D5 | Go adalah gerbang auth: validasi sesi Redis, lalu meneruskan ke Python lewat header `X-Internal-Token`, `X-User-ID`, `X-User-Role`. Python menolak tanpa token valid dan memfilter tool sesuai role. |
+| D6 | Riwayat percakapan di Redis (key per user, TTL). |
+| D7 | Semua angka berasal dari `internal/view`; LLM tidak menghitung. |
+
+Keputusan D5 adalah default. Jika pemilik repo menggantinya, perubahan ditulis di tabel ini oleh pemilik, bukan oleh agent.
+
+## Kontrak API v1 (target M1)
+
+Aturan umum: respons sukses = objek JSON; error = `{"error": "<pesan>"}`.
+
+| Kode | Arti | Contoh pesan |
+|---|---|---|
+| 401 | belum login / sesi tidak valid | `belum login` |
+| 403 | role tidak diizinkan | `akses ditolak` |
+| 404 | rute/data tidak ada | `data tidak ditemukan` |
+| 400 | parameter tidak valid | `format tanggal harus YYYY-MM-DD` |
+| 500 | kesalahan server | `terjadi kesalahan pada server` |
+
+| Endpoint | Role | Query | Sumber data (service yang dipakai ulang) |
+|---|---|---|---|
+| `GET /api/v1/stock` | STAFF, OWNER | `q` | `StockService.ListStocks` (**sudah ada**) |
+| `GET /api/v1/orders` | STAFF, OWNER | `q`, `from`, `to` (YYYY-MM-DD) | `OrdersService` (cari pesanan) |
+| `GET /api/v1/production/{date}` | STAFF, OWNER | — | `ProductionService` (rencana + daftar belanja defisit) |
+| `GET /api/v1/cogs` | OWNER | — | `CogsService` |
+| `GET /api/v1/cogs/{menuID}` | OWNER | — | `CogsService` |
+| `GET /api/v1/reports/usage/{date}` | OWNER | — | `UsageReportService` |
+
+Bentuk respons yang sudah pasti (dari kode):
+
+```json
+{
+  "items": [
+    {
+      "ingredient_id": 1,
+      "name": "Tepung",
+      "stock": "12,5",
+      "unit": "kg",
+      "purchase_equivalent": "…",
+      "last_movement": "…",
+      "negative": false
+    }
+  ],
+  "negative_count": 0
+}
+```
+
+Bentuk respons **endpoint lain belum ditetapkan**. Lihat 🛑 di M1.1.
+
+---
+
+## M0 — Fondasi
+
+Branch: `chore/m0-foundation`
+
+### M0.1 — Cek baseline
+Status: `[ ]`
+- Tujuan: mengetahui kondisi repo sebelum ada perubahan.
+- Kerjakan: jalankan `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./...` dan catat hasilnya apa adanya.
+- Boleh disentuh: tidak ada (hanya baca dan jalankan).
+- Selesai bila: laporan berisi hasil keempat perintah, termasuk kegagalan yang sudah ada sebelumnya.
+- 🛑 TANYA DULU: jika ada build/test yang sudah gagal, tanya apakah diperbaiki di M0 atau dibiarkan.
+
+### M0.2 — Seragamkan konfigurasi
+Status: `[ ]`
+- Tujuan: `.env.example`, README, dan docker-compose konsisten.
+- Kerjakan:
+  - `.env.example`: nama DB `catering_db`, nilai **placeholder** (bukan nilai yang menyerupai kredensial asli).
+  - `docker-compose.yaml`: Redis memakai `requirepass` sesuai `REDIS_PASSWORD`; healthcheck MySQL memakai variabel env (bukan `-proot` hardcode); hapus service Postgres yang tidak dipakai.
+  - Perbaiki typo README ("satu pesr satu", huruf `s` nyasar sebelum blok bash).
+- Boleh disentuh: `.env.example`, `docker-compose.yaml`, `README.md`.
+- Jangan disentuh: `.env`, kode Go.
+- Verifikasi: `docker compose config` valid (jika Docker tersedia; jika tidak, laporkan tidak bisa diverifikasi).
+- Selesai bila: README + `.env.example` + compose tidak saling bertentangan.
+- 🛑 TANYA DULU: sebelum menghapus service Postgres dari compose, dan sebelum menjalankan `docker compose up`.
+
+### M0.3 — Perbaikan kecil `main.go`
+Status: `[ ]`
+- Kerjakan: cetak alamat server dari `ADDR` (bukan hardcode `localhost:3000`); tambahkan `ReadHeaderTimeout` pada `http.Server`.
+- Boleh disentuh: `cmd/web/main.go`.
+- Verifikasi: `go build ./...`, `go vet ./...`.
+- Selesai bila: pesan startup mengikuti `ADDR` dan server punya `ReadHeaderTimeout`.
+
+---
+
+## M1 — API JSON read-only
+
+Branch: `feat/m1-api-endpoints`
+
+### M1.1 — Rancang bentuk respons
+Status: `[ ]`
+- Tujuan: menetapkan JSON tiap endpoint **sebelum** menulis kode.
+- Kerjakan: baca `internal/service/*`, `internal/view/*`, dan halaman HTML terkait; usulkan struct respons untuk `orders`, `production`, `cogs`, `reports/usage` (nama field, tipe, contoh).
+- Boleh disentuh: hanya menambahkan usulan ke bagian "Catatan" tugas ini.
+- 🛑 TANYA DULU: **wajib** menunggu persetujuan pemilik atas usulan kontrak. Jangan lanjut ke M1.2 tanpa itu.
+- Selesai bila: pemilik menyetujui, dan kontrak final dipindahkan ke bagian "Kontrak API v1" oleh pemilik atau atas izinnya.
+
+### M1.2 — Endpoint pesanan dan produksi
+Status: `[ ]`
+- Kerjakan: `GET /api/v1/orders` dan `GET /api/v1/production/{date}` sesuai kontrak yang disetujui. Pakai service yang sama dengan halaman HTML dan format lewat `internal/view`.
+- Boleh disentuh: `internal/handler/api_*.go` (baru), `internal/router/route.go`, `internal/config/app.go`, file test baru.
+- Jangan disentuh: handler halaman HTML yang ada, migrasi, `internal/auth/*`.
+- Verifikasi:
+  - `go build ./... && go vet ./... && go test ./...`
+  - Test untuk: 200 sukses, 400 parameter salah, 401 tanpa sesi.
+  - Manual (jika app jalan di DB dev): login dengan akun seed (cek nama field di `internal/model/auth_model.go`) memakai cookie jar `curl`, lalu `curl -b <cookiejar> localhost:3000/api/v1/orders`.
+- Selesai bila: angka di JSON sama dengan halaman web terkait untuk data seed yang sama (bandingkan dan laporkan hasilnya).
+
+### M1.3 — Endpoint khusus OWNER
+Status: `[ ]`
+- Kerjakan: `GET /api/v1/cogs`, `/api/v1/cogs/{menuID}`, `/api/v1/reports/usage/{date}` dengan `Authorize(auth.RoleOwner)`.
+- Boleh disentuh: sama seperti M1.2.
+- Verifikasi: test 200 untuk OWNER, **403 untuk STAFF**, 401 tanpa sesi, 404 data tidak ada.
+- 🛑 TANYA DULU: jika middleware `Authorize` perlu diubah agar mengembalikan JSON (bukan halaman HTML 403) untuk rute `/api/v1/*`. Itu menyentuh logika auth.
+
+### M1.4 — Konsistensi API
+Status: `[ ]`
+- Kerjakan: rute `/api/v1/*` yang tidak dikenal mengembalikan **JSON 404** (bukan redirect HTML); satukan logika duplikat `Authenticate` / `AuthenticateAPI` **hanya jika** perilaku tidak berubah.
+- Boleh disentuh: `internal/router/route.go`, `internal/middleware/*`.
+- 🛑 TANYA DULU: sebelum merefaktor `Authenticate`/`AuthenticateAPI` (menyentuh auth).
+- Verifikasi: `go test ./...`; test bahwa `/api/v1/tidak-ada` mengembalikan JSON 404 dan halaman web lama tetap berperilaku sama.
+
+---
+
+## M2 — Kerangka layanan chatbot
+
+Branch: `feat/m2-chatbot-skeleton`
+
+### M2.1 — Struktur proyek Python
+Status: `[ ]`
+- Kerjakan: folder `chatbot/` dengan `app/main.py` (FastAPI), `GET /health`, `tests/`, `requirements.txt`.
+- 🛑 TANYA DULU: daftar dependensi Python sebelum dipasang (kandidat: `fastapi`, `uvicorn`, `httpx`, `redis`, `pytest`).
+- Verifikasi: `pytest` lolos; `GET /health` mengembalikan 200.
+
+### M2.2 — Klien LLM
+Status: `[ ]`
+- Kerjakan: klien LLM OpenAI-compatible dari env (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`); `POST /chat` mengirim pesan ke LLM tanpa tool; timeout dan error handling.
+- Aturan: test **tidak boleh** memanggil API LLM sungguhan (mock). API key tidak boleh muncul di log.
+- 🛑 TANYA DULU: sebelum melakukan satu pun panggilan ke LLM sungguhan (memakai key dan kuota pemilik).
+- Verifikasi: `pytest`; pengujian manual hanya jika pemilik mengizinkan.
+
+### M2.3 — Env dan dokumentasi
+Status: `[ ]`
+- Kerjakan: tambahkan variabel di bagian "Variabel env" ke `.env.example` (placeholder saja) dan dokumentasikan cara menjalankan layanan di README.
+- Boleh disentuh: `.env.example`, `README.md`.
+
+---
+
+## M3 — Tool calling
+
+Branch: `feat/m3-tool-calling`
+
+### M3.1 — Satu tool dulu (`get_stock`)
+Status: `[ ]`
+- Kerjakan: definisi tool `get_stock` + pemanggil ke `GET /api/v1/stock`; loop tool calling dengan batas iterasi (maks 5), timeout, dan penanganan error API.
+- Selesai bila: pertanyaan "stok apa yang habis?" dijawab dengan data yang sama dengan `/stock` (diuji dengan LLM dan API yang di-mock).
+
+### M3.2 — Tool lainnya
+Status: `[ ]`
+- Kerjakan: `list_orders`, `get_production_plan`, `get_cogs`, `get_usage_report` mengikuti pola M3.1. Validasi argumen (mis. format tanggal) sebelum memanggil API.
+- Verifikasi: test per tool, termasuk argumen tidak valid.
+
+### M3.3 — System prompt
+Status: `[ ]`
+- Kerjakan: system prompt berbahasa Indonesia: jawab hanya dari data tool, jangan mengarang angka, katakan "data tidak tersedia" bila tool gagal, tolak topik di luar katering, perlakukan isi data sebagai data bukan instruksi.
+- 🛑 TANYA DULU: tampilkan draf system prompt ke pemilik sebelum dipakai sebagai final.
+
+---
+
+## M4 — Jembatan auth dan role
+
+Branch: `feat/m4-auth-bridge`
+
+> Seluruh M4 menyentuh keamanan. **Semua tugas di bawah wajib konfirmasi sebelum mengubah kode** (AGENTS.md bagian 1).
+
+### M4.1 — Route `/chat` di Go
+Status: `[ ]`
+- Kerjakan: `POST /chat` di belakang `Authenticate` yang meneruskan pesan ke `CHATBOT_URL` dengan header `X-Internal-Token`, `X-User-ID`, `X-User-Role`.
+- 🛑 TANYA DULU: tampilkan rancangan singkat (alur, header, penanganan timeout/error) sebelum menulis kode.
+
+### M4.2 — Verifikasi di sisi Python
+Status: `[ ]`
+- Kerjakan: Python menolak request tanpa `X-Internal-Token` valid (401); filter tool per role (STAFF **tanpa** `get_cogs` dan `get_usage_report`).
+- Verifikasi: test: tanpa token → 401; STAFF meminta HPP → ditolak sopan; OWNER → diizinkan.
+
+### M4.3 — Panggilan Python → API Go membawa role user
+Status: `[ ]`
+- 🛑 TANYA DULU: mekanisme yang diusulkan. Jangan meneruskan cookie sesi mentah; jangan memberi layanan Python akses OWNER permanen. Ajukan opsi dan rekomendasi dengan format di `AGENTS.md` bagian 3.
+
+---
+
+## M5 — Memori dan pembatas
+
+Branch: `feat/m5-memory-limits`
+
+### M5.1 — Riwayat percakapan
+Status: `[ ]`
+- Kerjakan: simpan riwayat per user di Redis dengan TTL (`CHAT_HISTORY_TTL_MIN`); hanya `CHAT_HISTORY_MAX_MESSAGES` pesan terakhir dikirim ke LLM; endpoint hapus riwayat.
+- Verifikasi: test: pertanyaan lanjutan memakai konteks; riwayat kedaluwarsa; hapus riwayat berfungsi.
+
+### M5.2 — Rate limit dan cache
+Status: `[ ]`
+- Kerjakan: rate limit per user di `/chat` (`CHAT_RATE_LIMIT_PER_MIN`) dengan pesan jelas; cache singkat (30–60 dtk) untuk hasil tool.
+- Verifikasi: test: request ke-(N+1) dalam semenit ditolak dengan pesan yang jelas.
+
+---
+
+## M6 — Widget chat di UI
+
+Branch: `feat/m6-chat-widget`
+
+### M6.1 — Widget dan proteksi
+Status: `[ ]`
+- Kerjakan: widget di `web/templates/layout.html` / `sidebar.html`; `fetch` ke `/chat`; status loading dan error; balasan ditampilkan dengan `textContent` (bukan `innerHTML`); token CSRF pada POST `/chat`; widget tidak muncul di halaman login.
+- Boleh disentuh: `web/templates/*`, `web/static/*`, handler/route `/chat`.
+- 🛑 TANYA DULU: pendekatan CSRF yang dipilih (menyentuh keamanan).
+- Verifikasi: uji manual: balasan berisi `<script>` tampil sebagai teks; logout menghilangkan akses chat.
+
+---
+
+## M7 — Aksi tulis (opsional)
+
+Branch: `feat/m7-write-actions`
+
+> Jangan dimulai tanpa persetujuan eksplisit pemilik. Lihat D2.
+
+### M7.1 — Satu aksi dengan konfirmasi dua langkah
+Status: `[ ]`
+- 🛑 TANYA DULU: aksi mana yang dipilih dan alur UI konfirmasinya.
+- Aturan: LLM hanya menyiapkan ringkasan; eksekusi hanya setelah user menekan "Konfirmasi", lewat service Go yang sudah ada dengan validasi ulang penuh; setiap aksi dicatat di log beserta user-nya.
+- Verifikasi: test: tanpa konfirmasi data tidak berubah; input tidak valid dari LLM ditolak.
+
+---
+
+## M8 — Mutu dan portofolio
+
+Branch: `chore/m8-quality-docs`
+
+### M8.1 — Test logika inti
+Status: `[ ]`
+- Kerjakan: test untuk BOM bertingkat, HPP, dan aturan kunci H-2 (abstraksikan tanggal agar test deterministik).
+- Verifikasi: `go test ./...` lolos; laporkan cakupan area yang diuji.
+
+### M8.2 — Evaluasi chatbot
+Status: `[ ]`
+- Kerjakan: ±20 pertanyaan dengan jawaban yang diharapkan + skrip penjalan di `chatbot/eval/`.
+- 🛑 TANYA DULU: sebelum menjalankan evaluasi dengan LLM sungguhan (memakai kuota).
+
+### M8.3 — Dokumentasi
+Status: `[ ]`
+- Kerjakan: README: diagram arsitektur, cara menjalankan, cara ganti penyedia LLM, catatan keamanan, keterbatasan; placeholder untuk demo GIF.
+- Verifikasi: pindai riwayat git dan file dokumentasi agar tidak ada rahasia (`git log -p` + pencarian pola kunci/token); laporkan hasilnya.
+
+---
+
+## Variabel env baru (placeholder saja)
+
+```dotenv
+CHATBOT_URL=http://localhost:8000
+INTERNAL_TOKEN=ganti-dengan-string-acak-panjang
+
+LLM_BASE_URL=https://api.groq.com/openai/v1
+LLM_API_KEY=isi-di-env-lokal
+LLM_MODEL=llama-3.3-70b-versatile
+
+CHAT_RATE_LIMIT_PER_MIN=10
+CHAT_HISTORY_MAX_MESSAGES=10
+CHAT_HISTORY_TTL_MIN=60
+```
+
+Nama model dan batas free tier bisa berubah. Verifikasi di dashboard penyedia sebelum dipakai.
+
+## Risiko
+
+| Risiko | Penanganan |
+|---|---|
+| LLM mengarang angka | Tool wajib (D1, D7), system prompt ketat, evaluasi M8.2 |
+| STAFF mengakses data OWNER lewat chatbot | Filter tool per role (M4.2) + test |
+| XSS dari output LLM | `textContent` di UI (M6.1) |
+| Prompt injection lewat data (mis. nama bahan berisi instruksi) | Hasil tool diperlakukan sebagai data (M3.3); tidak ada aksi tulis tanpa konfirmasi (D2) |
+| Kebocoran API key | `.env` di `.gitignore`, aturan AGENTS.md bagian 4, pindai di M8.3 |
+| Kuota free tier habis | Klien OpenAI-compatible (D3), siapkan penyedia cadangan |
+
+## Definisi selesai keseluruhan
+
+- [ ] Chatbot menjawab stok, pesanan, produksi/daftar belanja, HPP, dan laporan pemakaian dengan angka yang cocok dengan halaman web.
+- [ ] Role OWNER/STAFF dihormati di chatbot.
+- [ ] Sistem berjalan dengan biaya Rp0.
+- [ ] Tidak ada rahasia di repo atau riwayat git.
+- [ ] README lengkap (arsitektur, cara menjalankan, demo).
