@@ -46,7 +46,7 @@ Aturan umum: respons sukses = objek JSON; error = `{"error": "<pesan>"}`.
 | Endpoint | Role | Query | Sumber data (service yang dipakai ulang) |
 |---|---|---|---|
 | `GET /api/v1/stock` | STAFF, OWNER | `q` | `StockService.ListStocks` (**sudah ada**) |
-| `GET /api/v1/orders` | STAFF, OWNER | `q`, `from`, `to` (YYYY-MM-DD) | `OrdersService` (cari pesanan) |
+| `GET /api/v1/orders` | STAFF, OWNER | `event_date`, `production_date` (YYYY-MM-DD, pencocokan eksak; opsi A disetujui di M1.1) | `OrdersService.Search` (service yang sama dengan halaman `/orders`) |
 | `GET /api/v1/production/{date}` | STAFF, OWNER | — | `ProductionService` (rencana + daftar belanja defisit) |
 | `GET /api/v1/cogs` | OWNER | — | `CogsService` |
 | `GET /api/v1/cogs/{menuID}` | OWNER | — | `CogsService` |
@@ -71,7 +71,17 @@ Bentuk respons yang sudah pasti (dari kode):
 }
 ```
 
-Bentuk respons **endpoint lain belum ditetapkan**. Lihat 🛑 di M1.1.
+Bentuk respons final untuk endpoint lain (disetujui pemilik di M1.1, opsi A). Semua angka dan tanggal diformat oleh `internal/view` — handler API hanya memetakan struct `api*` ke field JSON snake_case; contoh JSON lengkap ada di Catatan M1.1. Field navigasi UI (`prev_date`, `next_date`, `value_over`) tidak diekspos.
+
+| Endpoint | Field respons |
+|---|---|
+| `GET /api/v1/orders` | `items[]`: `id` (int64), `customer_name`, `event_date`, `production_date` (string FormatDateID), `menu_count` (int), `total_portions` (int), `locked` (bool); `count` (int) |
+| `GET /api/v1/production/{date}` | `date` (ISO), `label`, `order_count`, `total_portions`, `has_editable_orders`, `orders[]` (`id`, `customer_name`, `event_date`, `total_portions`, `locked`), `menus[]` (`menu_id`, `menu_name`, `portions`), `requirements[]` (`name`, `unit`, `required`, `stock`, `short`), `shopping` (`items[]` berisi `name`, `unit`, `shortage`, `buy_qty`, `purchase_unit`, `has_price`, `price_per_purchase_unit`, `subtotal`; `total_cost`; `price_incomplete`) |
+| `GET /api/v1/cogs` | `items[]`: `menu_id` (int64), `name`, `cogs_per_portion` (string; `""` bila `status = "empty"`), `status` (`empty`/`incomplete`/`complete`), `item_count`, `missing_count`; `count` |
+| `GET /api/v1/cogs/{menuID}` | `menu_id`, `name`, `status`, `cogs_per_portion`, `item_count`, `missing_count`, `as_of` (FormatDateID), `lines[]` (`ingredient_name`, `quantity`, `unit`, `price_per_base_unit`, `price_since`, `cost`, `share`, `has_price`) |
+| `GET /api/v1/reports/usage/{date}` | `date` (ISO), `label`, `order_count`, `total_portions`, `lines[]` (`ingredient_name`, `unit`, `planned`, `actual`, `variance`, `variance_pct`, `variance_value`, `status`, `has_price`), `summary` (`over_count`, `under_count`, `unrecorded_count`, `total_variance_value`, `has_value`, `price_incomplete`) |
+
+Status `lines[].status` pada laporan pemakaian: `match` / `over` / `under` / `unrecorded` / `unplanned`. Untuk baris tanpa harga, field harga bernilai string kosong `""`. Error: lihat tabel kode di atas; `menu_id` bukan integer > 0 → 400 `menu_id tidak valid`, menu tidak ada → 404 `data tidak ditemukan`.
 
 ---
 
@@ -126,17 +136,17 @@ Status: `[x]`
 Branch: `feat/m1-api-endpoints`
 
 ### M1.1 — Rancang bentuk respons
-Status: `[~]`
+Status: `[x]`
 - Tujuan: menetapkan JSON tiap endpoint **sebelum** menulis kode.
 - Kerjakan: baca `internal/service/*`, `internal/view/*`, dan halaman HTML terkait; usulkan struct respons untuk `orders`, `production`, `cogs`, `reports/usage` (nama field, tipe, contoh).
 - Boleh disentuh: hanya menambahkan usulan ke bagian "Catatan" tugas ini.
 - 🛑 TANYA DULU: **wajib** menunggu persetujuan pemilik atas usulan kontrak. Jangan lanjut ke M1.2 tanpa itu.
 - Selesai bila: pemilik menyetujui, dan kontrak final dipindahkan ke bagian "Kontrak API v1" oleh pemilik atau atas izinnya.
-- Catatan (usulan kontrak — menunggu persetujuan; status `[~]` sampai pemilik menyetujui):
+- Catatan (usulan kontrak — **disetujui pemilik, opsi A**; kontrak final dipindahkan ke bagian "Kontrak API v1", contoh di bawah dipertahankan sebagai catatan persetujuan):
 
   **Prinsip pemetaan.** Handler API baru hanya mendefinisikan struct `api*` dengan tag `json` snake_case lalu mengisi nilainya dari fungsi `internal/view` yang **sama persis** dengan halaman HTML (D7). Tidak ada angka yang dihitung ulang di handler atau LLM. Format yang dipakai: tanggal tampilan `FormatDateID` → `"20 Des 2026"`; jumlah `FormatQuantity` → `"12,5"`; rupiah `FormatRupiah` → `"Rp72.000"`; rupiah bertanda `FormatRupiahSigned` → `"+Rp2.880"` / `"-Rp12.000"`; persen bertanda `FormatPercentSigned` → `"+1.1%"`. Field murni navigasi UI (`prev_date`, `next_date`, `value_over`) sengaja tidak diekspos. `GET /api/v1/stock` tidak diubah.
 
-  **`GET /api/v1/orders`** — role STAFF, OWNER. Query: lihat 🛑 *query orders* di bawah; usulan sementara `event_date`, `production_date` (YYYY-MM-DD, pencocokan eksak, identik dengan halaman `/orders`).
+  **`GET /api/v1/orders`** — role STAFF, OWNER. Query final: `event_date`, `production_date` (YYYY-MM-DD, pencocokan eksak, identik dengan halaman `/orders`; opsi A disetujui).
   - `apiOrdersResponse`: `items` `[]apiOrderItem`, `count` `int`.
   - `apiOrderItem` (dari `view.OrderSummaries`): `id` `int64`, `customer_name` `string`, `event_date` `string` (FormatDateID), `production_date` `string` (FormatDateID), `menu_count` `int`, `total_portions` `int`, `locked` `bool`.
   - Contoh: `{"items":[{"id":4,"customer_name":"Pak Budi (Syukuran)","event_date":"24 Des 2026","production_date":"24 Des 2026","menu_count":2,"total_portions":120,"locked":false}],"count":1}`
@@ -183,11 +193,7 @@ Status: `[~]`
 
   **Error (semua endpoint):** 400 `format tanggal harus YYYY-MM-DD` (atau `menu_id tidak valid`), 401 `belum login`, 403 `akses ditolak`, 404 `data tidak ditemukan`, 500 `terjadi kesalahan pada server` — lewat `apiWriteError`.
 
-  🛑 **PERLU KEPUTUSAN sebelum M1.2:**
-  1. Setujukah kelima bentuk respons di atas sebagai kontrak final (lalu dipindahkan ke bagian "Kontrak API v1")? Nama `cogs_per_portion` dan `menu_id` sengaja dipilih agar jelas untuk tool LLM; bisa diubah jika pemilik lebih suka `cogs`/`id`.
-  2. 🛑 *Query orders*: tabel plan menulis `q`, `from`, `to`, tetapi `OrdersService.Search` hanya menerima `SearchOrderRequest{EventDate, ProductionDate}` dan `OrderRepository.ListSummaries` memakai **pencocokan eksak** pada `event_date`/`production_date` — tidak ada pencarian nama pelanggan maupun rentang tanggal. Opsi:
-     - **A) `event_date` + `production_date` eksak** — dampak: menyimpang dari tabel plan (`q`,`from`,`to`), perlu persetujuan; tapi memakai service yang sama persis dengan halaman `/orders`, tanpa menyentuh repository dan tanpa logika duplikat di handler. **Rekomendasi.**
-     - **B) Tetap `q`, `from`, `to`** — dampak: harus menambah method repository/service untuk pencarian nama + rentang (di luar daftar "Boleh disentuh" M1.2), atau memfilter di handler (melanggar aturan handler tipis). `plan.md` perlu direvisi lebih dulu oleh pemilik.
+  - Keputusan pemilik: **opsi A disetujui** — kelima bentuk respons menjadi kontrak final dan dipindahkan ke bagian "Kontrak API v1"; query `orders` = `event_date`/`production_date` eksak (identik dengan halaman `/orders`). Nama `cogs_per_portion` dan `menu_id` dipertahankan. Tidak ada 🛑 yang tersisa di tugas ini.
 
 ### M1.2 — Endpoint pesanan dan produksi
 Status: `[ ]`
