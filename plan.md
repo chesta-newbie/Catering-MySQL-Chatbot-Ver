@@ -126,12 +126,68 @@ Status: `[x]`
 Branch: `feat/m1-api-endpoints`
 
 ### M1.1 — Rancang bentuk respons
-Status: `[ ]`
+Status: `[~]`
 - Tujuan: menetapkan JSON tiap endpoint **sebelum** menulis kode.
 - Kerjakan: baca `internal/service/*`, `internal/view/*`, dan halaman HTML terkait; usulkan struct respons untuk `orders`, `production`, `cogs`, `reports/usage` (nama field, tipe, contoh).
 - Boleh disentuh: hanya menambahkan usulan ke bagian "Catatan" tugas ini.
 - 🛑 TANYA DULU: **wajib** menunggu persetujuan pemilik atas usulan kontrak. Jangan lanjut ke M1.2 tanpa itu.
 - Selesai bila: pemilik menyetujui, dan kontrak final dipindahkan ke bagian "Kontrak API v1" oleh pemilik atau atas izinnya.
+- Catatan (usulan kontrak — menunggu persetujuan; status `[~]` sampai pemilik menyetujui):
+
+  **Prinsip pemetaan.** Handler API baru hanya mendefinisikan struct `api*` dengan tag `json` snake_case lalu mengisi nilainya dari fungsi `internal/view` yang **sama persis** dengan halaman HTML (D7). Tidak ada angka yang dihitung ulang di handler atau LLM. Format yang dipakai: tanggal tampilan `FormatDateID` → `"20 Des 2026"`; jumlah `FormatQuantity` → `"12,5"`; rupiah `FormatRupiah` → `"Rp72.000"`; rupiah bertanda `FormatRupiahSigned` → `"+Rp2.880"` / `"-Rp12.000"`; persen bertanda `FormatPercentSigned` → `"+1.1%"`. Field murni navigasi UI (`prev_date`, `next_date`, `value_over`) sengaja tidak diekspos. `GET /api/v1/stock` tidak diubah.
+
+  **`GET /api/v1/orders`** — role STAFF, OWNER. Query: lihat 🛑 *query orders* di bawah; usulan sementara `event_date`, `production_date` (YYYY-MM-DD, pencocokan eksak, identik dengan halaman `/orders`).
+  - `apiOrdersResponse`: `items` `[]apiOrderItem`, `count` `int`.
+  - `apiOrderItem` (dari `view.OrderSummaries`): `id` `int64`, `customer_name` `string`, `event_date` `string` (FormatDateID), `production_date` `string` (FormatDateID), `menu_count` `int`, `total_portions` `int`, `locked` `bool`.
+  - Contoh: `{"items":[{"id":4,"customer_name":"Pak Budi (Syukuran)","event_date":"24 Des 2026","production_date":"24 Des 2026","menu_count":2,"total_portions":120,"locked":false}],"count":1}`
+
+  **`GET /api/v1/production/{date}`** — role STAFF, OWNER. `{date}` wajib `YYYY-MM-DD`; dari `view.ProductionPlan(plan)`.
+  - `apiProductionResponse`: `date` `string` (ISO, `view.ProductionHeader.Date`), `label` `string` (FormatDateID), `order_count` `int`, `total_portions` `int`, `has_editable_orders` `bool`, `orders` `[]object`, `menus` `[]object`, `requirements` `[]object`, `shopping` `object`.
+  - `orders[]` (dari `view.ProductionOrder`): `id` `int64`, `customer_name` `string`, `event_date` `string`, `total_portions` `int`, `locked` `bool`.
+  - `menus[]` (dari `model.ProductionMenu`, sudah berupa bilangan bulat): `menu_id` `int64`, `menu_name` `string`, `portions` `int`.
+  - `requirements[]` (dari `view.ProductionRequirementRow`): `name` `string`, `unit` `string`, `required` `string`, `stock` `string`, `short` `bool`.
+  - `shopping` (dari `view.ShoppingView`): `items[]` berisi `name`, `unit`, `shortage`, `buy_qty` `int64`, `purchase_unit`, `has_price` `bool`, `price_per_purchase_unit` `string`, `subtotal` `string`; plus `total_cost` `string`, `price_incomplete` `bool`.
+  - Contoh:
+    ```json
+    {"date":"2026-12-24","label":"24 Des 2026","order_count":1,"total_portions":120,"has_editable_orders":true,
+     "orders":[{"id":4,"customer_name":"Pak Budi (Syukuran)","event_date":"24 Des 2026","total_portions":120,"locked":false}],
+     "menus":[{"menu_id":4,"menu_name":"Nasi Box Ayam Bakar","portions":120}],
+     "requirements":[{"name":"Beras","unit":"g","required":"18000","stock":"12500","short":true}],
+     "shopping":{"items":[{"name":"Beras","unit":"g","shortage":"5500","buy_qty":2,"purchase_unit":"karung 5 kg","has_price":true,"price_per_purchase_unit":"Rp72.000","subtotal":"Rp144.000"}],"total_cost":"Rp144.000","price_incomplete":false}}
+    ```
+
+  **`GET /api/v1/cogs`** — role OWNER; dari `view.CogsMenus`.
+  - `apiCogsListResponse`: `items` `[]apiCogsMenuRow`, `count` `int`.
+  - `apiCogsMenuRow`: `menu_id` `int64` (dari `view.CogsMenuRow.ID`), `name` `string`, `cogs_per_portion` `string` (dari `.Cogs`; `""` bila `status = "empty"`), `status` `string` (`empty`/`incomplete`/`complete`), `item_count` `int`, `missing_count` `int`.
+  - Contoh: `{"items":[{"menu_id":4,"name":"Nasi Box Ayam Bakar","cogs_per_portion":"Rp25.300","status":"incomplete","item_count":9,"missing_count":1}],"count":5}`
+
+  **`GET /api/v1/cogs/{menuID}`** — role OWNER; dari `view.CogsDetail`; `menuID` harus integer > 0.
+  - `apiCogsDetailResponse`: `menu_id` `int64`, `name` `string`, `status` `string`, `cogs_per_portion` `string`, `item_count` `int`, `missing_count` `int`, `as_of` `string` (FormatDateID hari ini, sama seperti halaman), `lines` `[]object`.
+  - `lines[]` (dari `view.CogsDetailRow`): `ingredient_name` `string`, `quantity` `string`, `unit` `string`, `price_per_base_unit` `string`, `price_since` `string`, `cost` `string`, `share` `string`, `has_price` `bool`. Empat field harga bernilai `""` bila `has_price = false` (view memang mengirim string kosong) — skema tetap stabil.
+  - Contoh:
+    ```json
+    {"menu_id":4,"name":"Nasi Box Ayam Bakar","status":"incomplete","cogs_per_portion":"Rp25.300","item_count":9,"missing_count":1,"as_of":"17 Des 2026",
+     "lines":[{"ingredient_name":"Beras","quantity":"150","unit":"g","price_per_base_unit":"Rp14,4","price_since":"28 Nov 2026","cost":"Rp2.160","share":"9%","has_price":true},{"ingredient_name":"Daun Pandan","quantity":"1","unit":"pcs","price_per_base_unit":"","price_since":"","cost":"","share":"","has_price":false}]}
+    ```
+
+  **`GET /api/v1/reports/usage/{date}`** — role OWNER; `{date}` wajib `YYYY-MM-DD`; dari `view.UsageReport`.
+  - `apiUsageResponse`: `date` `string` (ISO), `label` `string` (FormatDateID), `order_count` `int`, `total_portions` `int`, `lines` `[]object`, `summary` `object`.
+  - `lines[]` (dari `view.UsageRow`): `ingredient_name` `string`, `unit` `string`, `planned` `string`, `actual` `string`, `variance` `string`, `variance_pct` `string`, `variance_value` `string`, `status` `string` (`match`/`over`/`under`/`unrecorded`/`unplanned`), `has_price` `bool`. Untuk `unrecorded`, tiga field selisih bernilai `""`.
+  - `summary` (dari `view.UsageSummaryView`): `over_count` `int`, `under_count` `int`, `unrecorded_count` `int`, `total_variance_value` `string`, `has_value` `bool`, `price_incomplete` `bool`.
+  - Contoh:
+    ```json
+    {"date":"2026-12-24","label":"24 Des 2026","order_count":1,"total_portions":120,
+     "lines":[{"ingredient_name":"Beras","unit":"g","planned":"18000","actual":"18200","variance":"+200","variance_pct":"+1.1%","variance_value":"+Rp2.880","status":"match","has_price":true}],
+     "summary":{"over_count":0,"under_count":1,"unrecorded_count":0,"total_variance_value":"-Rp12.000","has_value":true,"price_incomplete":false}}
+    ```
+
+  **Error (semua endpoint):** 400 `format tanggal harus YYYY-MM-DD` (atau `menu_id tidak valid`), 401 `belum login`, 403 `akses ditolak`, 404 `data tidak ditemukan`, 500 `terjadi kesalahan pada server` — lewat `apiWriteError`.
+
+  🛑 **PERLU KEPUTUSAN sebelum M1.2:**
+  1. Setujukah kelima bentuk respons di atas sebagai kontrak final (lalu dipindahkan ke bagian "Kontrak API v1")? Nama `cogs_per_portion` dan `menu_id` sengaja dipilih agar jelas untuk tool LLM; bisa diubah jika pemilik lebih suka `cogs`/`id`.
+  2. 🛑 *Query orders*: tabel plan menulis `q`, `from`, `to`, tetapi `OrdersService.Search` hanya menerima `SearchOrderRequest{EventDate, ProductionDate}` dan `OrderRepository.ListSummaries` memakai **pencocokan eksak** pada `event_date`/`production_date` — tidak ada pencarian nama pelanggan maupun rentang tanggal. Opsi:
+     - **A) `event_date` + `production_date` eksak** — dampak: menyimpang dari tabel plan (`q`,`from`,`to`), perlu persetujuan; tapi memakai service yang sama persis dengan halaman `/orders`, tanpa menyentuh repository dan tanpa logika duplikat di handler. **Rekomendasi.**
+     - **B) Tetap `q`, `from`, `to`** — dampak: harus menambah method repository/service untuk pencarian nama + rentang (di luar daftar "Boleh disentuh" M1.2), atau memfilter di handler (melanggar aturan handler tipis). `plan.md` perlu direvisi lebih dulu oleh pemilik.
 
 ### M1.2 — Endpoint pesanan dan produksi
 Status: `[ ]`
