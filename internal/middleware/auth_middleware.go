@@ -52,6 +52,32 @@ func (m *AuthMiddleware) Authenticate(next http.Handler) http.Handler {
 	})
 }
 
+// AuthorizeAPI seperti Authorize, tetapi menjawab JSON 403 untuk rute /api/v1/*.
+// Authorize (untuk halaman HTML) sengaja tidak diubah agar perilaku web tetap sama.
+func (m *AuthMiddleware) AuthorizeAPI(allowedRoles ...string) func(http.Handler) http.Handler {
+	roles := make(map[string]struct{}, len(allowedRoles))
+	for _, role := range allowedRoles {
+		roles[role] = struct{}{}
+	}
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			role, ok := auth.RoleFromContext(r.Context())
+			if !ok {
+				writeAPIError(w, http.StatusForbidden, "akses ditolak")
+				return
+			}
+
+			if _, allowed := roles[role]; !allowed {
+				writeAPIError(w, http.StatusForbidden, "akses ditolak")
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func (m *AuthMiddleware) Authorize(allowedRoles ...string) func(http.Handler) http.Handler {
 	roles := make(map[string]struct{}, len(allowedRoles))
 	for _, role := range allowedRoles {

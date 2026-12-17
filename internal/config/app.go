@@ -65,6 +65,9 @@ func Bootstrap(config *BootstrapConfig) {
 	apiStockHandler := handler.NewAPIStockHandler(config.Logger, stockService)
 	apiOrderHandler := handler.NewAPIOrderHandler(config.Logger, orderService)
 	apiProductionHandler := handler.NewAPIProductionHandler(config.Logger, productionService)
+	apiCogsHandler := handler.NewAPICogsHandler(config.Logger, cogsService)
+	apiCogsDetailHandler := handler.NewAPICogsDetailHandler(config.Logger, cogsService)
+	apiUsageHandler := handler.NewAPIUsageHandler(config.Logger, usageReportService)
 
 	// setup middleware
 	authMiddleware := middleware.NewAuthMiddleware(config.Logger, sessionRepo, renderer)
@@ -85,6 +88,9 @@ func Bootstrap(config *BootstrapConfig) {
 		APIStockHandler:      apiStockHandler,
 		APIOrderHandler:      apiOrderHandler,
 		APIProductionHandler: apiProductionHandler,
+		APICogsHandler:       apiCogsHandler,
+		APICogsDetailHandler: apiCogsDetailHandler,
+		APIUsageHandler:      apiUsageHandler,
 		AuthMiddleware:       authMiddleware,
 	}
 

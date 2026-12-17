@@ -25,6 +25,9 @@ type RouteConfig struct {
 	APIStockHandler      *handler.APIStockHandler
 	APIOrderHandler      *handler.APIOrderHandler
 	APIProductionHandler *handler.APIProductionHandler
+	APICogsHandler       *handler.APICogsHandler
+	APICogsDetailHandler *handler.APICogsDetailHandler
+	APIUsageHandler      *handler.APIUsageHandler
 	AuthMiddleware       *middleware.AuthMiddleware
 }
 
@@ -142,5 +145,13 @@ func (c *RouteConfig) SetupAPIRoutes() {
 		r.Get("/stock", c.APIStockHandler.List)
 		r.Get("/orders", c.APIOrderHandler.List)
 		r.Get("/production/{date}", c.APIProductionHandler.Show)
+
+		r.Group(func(r chi.Router) {
+			r.Use(c.AuthMiddleware.AuthorizeAPI(auth.RoleOwner))
+
+			r.Get("/cogs", c.APICogsHandler.List)
+			r.Get("/cogs/{menuID}", c.APICogsDetailHandler.Show)
+			r.Get("/reports/usage/{date}", c.APIUsageHandler.Show)
+		})
 	})
 }

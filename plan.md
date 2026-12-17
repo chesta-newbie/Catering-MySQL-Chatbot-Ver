@@ -177,7 +177,7 @@ Status: `[x]`
   - Contoh:
     ```json
     {"menu_id":4,"name":"Nasi Box Ayam Bakar","status":"incomplete","cogs_per_portion":"Rp25.300","item_count":9,"missing_count":1,"as_of":"17 Des 2026",
-     "lines":[{"ingredient_name":"Beras","quantity":"150","unit":"g","price_per_base_unit":"Rp14,4","price_since":"28 Nov 2026","cost":"Rp2.160","share":"9%","has_price":true},{"ingredient_name":"Daun Pandan","quantity":"1","unit":"pcs","price_per_base_unit":"","price_since":"","cost":"","share":"","has_price":false}]}
+     "lines":[{"ingredient_name":"Beras","quantity":"150","unit":"g","price_per_base_unit":"Rp14,40","price_since":"28 Nov 2026","cost":"Rp2.160","share":"9%","has_price":true},{"ingredient_name":"Daun Pandan","quantity":"1","unit":"pcs","price_per_base_unit":"","price_since":"","cost":"","share":"","has_price":false}]}
     ```
 
   **`GET /api/v1/reports/usage/{date}`** — role OWNER; `{date}` wajib `YYYY-MM-DD`; dari `view.UsageReport`.
@@ -214,11 +214,19 @@ Status: `[x]`
   - Bonus: log startup instance `:3001` mencetak `Server running in http://localhost:3001`, mengonfirmasi perilaku runtime M0.3.
 
 ### M1.3 — Endpoint khusus OWNER
-Status: `[ ]`
+Status: `[x]`
 - Kerjakan: `GET /api/v1/cogs`, `/api/v1/cogs/{menuID}`, `/api/v1/reports/usage/{date}` dengan `Authorize(auth.RoleOwner)`.
 - Boleh disentuh: sama seperti M1.2.
 - Verifikasi: test 200 untuk OWNER, **403 untuk STAFF**, 401 tanpa sesi, 404 data tidak ada.
 - 🛑 TANYA DULU: jika middleware `Authorize` perlu diubah agar mengembalikan JSON (bukan halaman HTML 403) untuk rute `/api/v1/*`. Itu menyentuh logika auth.
+- Catatan: 🛑 sudah dijawab pemilik — **opsi A disetujui**: `internal/middleware/auth_middleware.go` mendapat method baru `AuthorizeAPI(allowedRoles ...string)` yang memakai `writeAPIError(403, "akses ditolak")`. Method `Authorize` lama **tidak diubah**. Ini satu-satunya file di luar daftar "Boleh disentuh" M1.3, dengan izin eksplisit pemilik.
+- Catatan lanjutan:
+  - Handler baru: `api_cogs_handler.go`, `api_cogs_detail_handler.go`, `api_usage_handler.go`; angka/tanggal dari `view.CogsMenus`, `view.CogsDetail`, `view.UsageReport`. `menuID` bukan integer > 0 → 400 `menu_id tidak valid`; `service.ErrMenuNotFound` → 404 `data tidak ditemukan`.
+  - Wiring: `internal/config/app.go` + `internal/router/route.go`; ketiga rute berada dalam grup `AuthorizeAPI(auth.RoleOwner)` di dalam grup `AuthenticateAPI`.
+  - Verifikasi otomatis: `go build ./...` EXIT=0, `go vet ./...` EXIT=0, `go test ./...` EXIT=0 — 20 test lolos di `internal/handler` (8 dari M1.2 + 12 baru: 200 OWNER, 403 STAFF, 401, 404, 400).
+  - Verifikasi manual (instance sementara `:3001`): OWNER → `/api/v1/cogs` 200 (`count=2`), `/api/v1/cogs/4` 200 (`cogs_per_portion` `Rp8.293`), `/api/v1/cogs/999999` 404, `/api/v1/reports/usage/2026-12-02` 200 (`unrecorded_count=6`). STAFF → ketiga endpoint 403 JSON `{"error":"akses ditolak"}`. Tanpa cookie → 401 `belum login`.
+  - Regresi halaman web: STAFF `GET /cogs` tetap 403 **HTML** berisi "Akses Ditolak" — `Authorize` lama tidak berubah.
+  - Perbandingan JSON vs HTML: `/cogs/4` memuat `Rp8.293`, `Rp14,40`, `Rp2.160`; `/reports/usage/2026-12-02` memuat `450000`, `60000`, `Belum dicatat`, `6` — cocok dengan JSON. Contoh `price_per_base_unit` di Catatan M1.1 dikoreksi `Rp14,4` → `Rp14,40` (FormatRupiah memakai minDec=2). Instance `:3001` sudah dimatikan; `:3000` tetap berjalan.
 
 ### M1.4 — Konsistensi API
 Status: `[ ]`
