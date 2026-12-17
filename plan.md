@@ -196,7 +196,7 @@ Status: `[x]`
   - Keputusan pemilik: **opsi A disetujui** — kelima bentuk respons menjadi kontrak final dan dipindahkan ke bagian "Kontrak API v1"; query `orders` = `event_date`/`production_date` eksak (identik dengan halaman `/orders`). Nama `cogs_per_portion` dan `menu_id` dipertahankan. Tidak ada 🛑 yang tersisa di tugas ini.
 
 ### M1.2 — Endpoint pesanan dan produksi
-Status: `[ ]`
+Status: `[x]`
 - Kerjakan: `GET /api/v1/orders` dan `GET /api/v1/production/{date}` sesuai kontrak yang disetujui. Pakai service yang sama dengan halaman HTML dan format lewat `internal/view`.
 - Boleh disentuh: `internal/handler/api_*.go` (baru), `internal/router/route.go`, `internal/config/app.go`, file test baru.
 - Jangan disentuh: handler halaman HTML yang ada, migrasi, `internal/auth/*`.
@@ -205,6 +205,13 @@ Status: `[ ]`
   - Test untuk: 200 sukses, 400 parameter salah, 401 tanpa sesi.
   - Manual (jika app jalan di DB dev): login dengan akun seed (cek nama field di `internal/model/auth_model.go`) memakai cookie jar `curl`, lalu `curl -b <cookiejar> localhost:3000/api/v1/orders`.
 - Selesai bila: angka di JSON sama dengan halaman web terkait untuk data seed yang sama (bandingkan dan laporkan hasilnya).
+- Catatan:
+  - Handler baru: `internal/handler/api_order_handler.go` dan `api_production_handler.go`. Struct `api*` memakai tag `json` snake_case; angka/tanggal diambil dari `view.OrderSummaries` dan `view.ProductionPlan` (service yang sama dengan halaman HTML). Handler bergantung pada interface kecil (`orderSearcher`, `planProvider`) dan `Now func() time.Time`, sehingga test deterministik tanpa database (H-2) dan tanpa dependency/DB test baru.
+  - Wiring: `internal/config/app.go` membuat kedua handler; `internal/router/route.go` mendaftarkan `GET /api/v1/orders` dan `GET /api/v1/production/{date}` di dalam grup `AuthenticateAPI`.
+  - Verifikasi otomatis: `go build ./...` EXIT=0, `go vet ./...` EXIT=0, `go test ./...` EXIT=0 — 8 test lolos (`internal/handler`): 200 sukses, 400 tanggal salah, 401 tanpa sesi, 500 galat service untuk masing-masing endpoint.
+  - Verifikasi manual: proses di `:3000` masih memakai kode lama (endpoint baru menjawab 303), jadi saya menjalankan instance sementara dengan `ADDR=:3001` tanpa mengganggu aplikasi pemilik. Login memakai field `email`/`password` (akun seed `admin@gmail.com`) + cookie jar `curl`. Hasil: `/api/v1/orders` → 200, `count=4`; filter `production_date=2026-12-02` → 1 item; `/api/v1/production/2026-12-02` → 200. Error: tanggal `02-12-2026` → 400 `format tanggal harus YYYY-MM-DD` pada kedua endpoint; tanpa cookie → 401 `belum login`.
+  - Perbandingan JSON vs HTML (data seed sama): halaman `/orders` memuat `Ibu Rina (Arisan RT 05)`, `29 Nov 2026`, `28 Nov 2026`, `MBG SUKAJAYA`, `3000`, `Terkunci`; halaman `/production/2026-12-02` memuat `450000`, `7000`, `Rp6.408.000`, `Rp24.656.000` — semua cocok dengan nilai di JSON. Instance `:3001` sudah dimatikan; `:3000` tetap berjalan.
+  - Bonus: log startup instance `:3001` mencetak `Server running in http://localhost:3001`, mengonfirmasi perilaku runtime M0.3.
 
 ### M1.3 — Endpoint khusus OWNER
 Status: `[ ]`

@@ -63,25 +63,29 @@ func Bootstrap(config *BootstrapConfig) {
 	usageReportHandler := handler.NewUsageReportHandler(config.Logger, renderer, usageReportService)
 	userHandler := handler.NewUserHandler(config.Logger, renderer, config.Decoder, userService)
 	apiStockHandler := handler.NewAPIStockHandler(config.Logger, stockService)
+	apiOrderHandler := handler.NewAPIOrderHandler(config.Logger, orderService)
+	apiProductionHandler := handler.NewAPIProductionHandler(config.Logger, productionService)
 
 	// setup middleware
 	authMiddleware := middleware.NewAuthMiddleware(config.Logger, sessionRepo, renderer)
 
 	// setup route
 	routeConfig := &router.RouteConfig{
-		App:                config.App,
-		PageHandler:        pageHandler,
-		AuthHandler:        authHandler,
-		IngredientHandler:  ingredientHandler,
-		RecipeHandler:      recipeHandler,
-		OrderHandler:       orderHandler,
-		ProductionHandler:  productionHandler,
-		StockHandler:       stockHandler,
-		CogsHandler:        cogsHandler,
-		UsageReportHandler: usageReportHandler,
-		UserHandler:        userHandler,
-		APIStockHandler:    apiStockHandler,
-		AuthMiddleware:     authMiddleware,
+		App:                  config.App,
+		PageHandler:          pageHandler,
+		AuthHandler:          authHandler,
+		IngredientHandler:    ingredientHandler,
+		RecipeHandler:        recipeHandler,
+		OrderHandler:         orderHandler,
+		ProductionHandler:    productionHandler,
+		StockHandler:         stockHandler,
+		CogsHandler:          cogsHandler,
+		UsageReportHandler:   usageReportHandler,
+		UserHandler:          userHandler,
+		APIStockHandler:      apiStockHandler,
+		APIOrderHandler:      apiOrderHandler,
+		APIProductionHandler: apiProductionHandler,
+		AuthMiddleware:       authMiddleware,
 	}
 
 	routeConfig.Setup()

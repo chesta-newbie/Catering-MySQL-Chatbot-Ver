@@ -11,25 +11,27 @@ import (
 )
 
 type RouteConfig struct {
-	App                chi.Router
-	PageHandler        *handler.PageHandler
-	AuthHandler        *handler.AuthHandler
-	IngredientHandler  *handler.IngredientHandler
-	RecipeHandler      *handler.RecipeHandler
-	OrderHandler       *handler.OrderHandler
-	ProductionHandler  *handler.ProductionHandler
-	StockHandler       *handler.StockHandler
-	CogsHandler        *handler.CogsHandler
-	UsageReportHandler *handler.UsageReportHandler
-	UserHandler        *handler.UserHandler
-	APIStockHandler    *handler.APIStockHandler
-	AuthMiddleware     *middleware.AuthMiddleware
+	App                  chi.Router
+	PageHandler          *handler.PageHandler
+	AuthHandler          *handler.AuthHandler
+	IngredientHandler    *handler.IngredientHandler
+	RecipeHandler        *handler.RecipeHandler
+	OrderHandler         *handler.OrderHandler
+	ProductionHandler    *handler.ProductionHandler
+	StockHandler         *handler.StockHandler
+	CogsHandler          *handler.CogsHandler
+	UsageReportHandler   *handler.UsageReportHandler
+	UserHandler          *handler.UserHandler
+	APIStockHandler      *handler.APIStockHandler
+	APIOrderHandler      *handler.APIOrderHandler
+	APIProductionHandler *handler.APIProductionHandler
+	AuthMiddleware       *middleware.AuthMiddleware
 }
 
 func (c *RouteConfig) Setup() {
 	fs := http.FileServer(http.Dir("web/static"))
 	c.App.Handle("/web/static/*", http.StripPrefix("/web/static/", fs))
-	
+
 	c.App.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
@@ -37,7 +39,7 @@ func (c *RouteConfig) Setup() {
 	c.SetupAuthRoutes()
 	c.SetupAPIRoutes()
 	c.SetupGuestRoutes()
-}	
+}
 
 func (c *RouteConfig) SetupGuestRoutes() {
 	c.App.Get("/auth/login", c.AuthHandler.LoginForm)
@@ -50,7 +52,7 @@ func (c *RouteConfig) SetupAuthRoutes() {
 		r.Use(c.AuthMiddleware.Authenticate)
 
 		r.Get("/", c.PageHandler.HomePage)
-		
+
 		// Ingredient
 		r.Route("/ingredients", func(r chi.Router) {
 			r.Get("/", c.IngredientHandler.GetAllIngredient)
@@ -106,7 +108,7 @@ func (c *RouteConfig) SetupAuthRoutes() {
 		// User
 		r.Group(func(r chi.Router) {
 			r.Use(c.AuthMiddleware.Authorize(auth.RoleOwner))
-			
+
 			r.Route("/users", func(r chi.Router) {
 				r.Get("/", c.UserHandler.GetAllUsers)
 				r.Post("/", c.UserHandler.CreateUser)
@@ -138,5 +140,7 @@ func (c *RouteConfig) SetupAPIRoutes() {
 		r.Use(c.AuthMiddleware.AuthenticateAPI)
 
 		r.Get("/stock", c.APIStockHandler.List)
+		r.Get("/orders", c.APIOrderHandler.List)
+		r.Get("/production/{date}", c.APIProductionHandler.Show)
 	})
 }
