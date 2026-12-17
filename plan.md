@@ -110,11 +110,14 @@ Status: `[~]`
 - Status `[~]`: seluruh perubahan selesai dan kriteria "tidak saling bertentangan" terpenuhi lewat peninjauan manual, tetapi sesuai AGENTS.md bagian 8 tugas tidak dinyatakan `[x]` karena perintah verifikasi yang ditentukan tidak bisa dijalankan. Tutup menjadi `[x]` setelah `docker compose config` bisa dijalankan di mesin yang punya Docker.
 
 ### M0.3 — Perbaikan kecil `main.go`
-Status: `[ ]`
+Status: `[x]`
 - Kerjakan: cetak alamat server dari `ADDR` (bukan hardcode `localhost:3000`); tambahkan `ReadHeaderTimeout` pada `http.Server`.
 - Boleh disentuh: `cmd/web/main.go`.
 - Verifikasi: `go build ./...`, `go vet ./...`.
 - Selesai bila: pesan startup mengikuti `ADDR` dan server punya `ReadHeaderTimeout`.
+- Catatan: `http.Server` mendapat `ReadHeaderTimeout: readHeaderTimeout` (konstanta `5 * time.Second`). Startup memakai `fmt.Printf("Server running in http://%s\n", displayAddr)` dengan `displayAddr` berasal dari `envConfig.ADDR`; jika `ADDR` diawali `:` (mis. `:3000`) ditampilkan sebagai `localhost:3000` agar bisa langsung dibuka di browser. Tidak ada port yang di-hardcode.
+- Verifikasi aktual: `go build ./...` → EXIT=0; `go vet ./...` → EXIT=0; `gofmt -d` pada salinan sementara ber-LF → tanpa output (format benar). File asli tetap `w/crlf` sesuai `git ls-files --eol`; `gofmt -w` **tidak** dijalankan karena akan mengubah line ending seluruh file (AGENTS.md bagian 7). Pesan startup tidak diuji secara runtime karena `config.NewDB` melakukan ping dan panic bila MySQL tidak tersedia di mesin ini; kriteria dipenuhi lewat peninjauan kode.
+- Catatan lintas tugas: `gofmt -l .` di M0.1 ternyata menandai 57 file Go karena file-file tersebut ber-CRLF di working tree (`i/lf w/crlf`), bukan karena salah format — gofmt selalu menghasilkan LF. Ini menjawab pertanyaan terbuka M0.1: tidak perlu `gofmt -w` massal selama line ending CRLF dipertahankan.
 
 ---
 

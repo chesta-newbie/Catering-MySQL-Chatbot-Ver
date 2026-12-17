@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"strings"
+	"time"
 
 	"golang-web/internal/config"
 	"golang-web/internal/validator"
@@ -10,6 +12,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/form/v4"
 )
+
+const readHeaderTimeout = 5 * time.Second
 
 func main() {
 	envConfig := config.NewEnvConfig()
@@ -24,8 +28,9 @@ func main() {
 	defer redisClient.Close()
 
 	app := &http.Server{
-		Addr:    envConfig.ADDR,
-		Handler: chiRouter,
+		Addr:              envConfig.ADDR,
+		Handler:           chiRouter,
+		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
 	config.Bootstrap(&config.BootstrapConfig{
@@ -37,7 +42,11 @@ func main() {
 		Validator:   validator,
 	})
 
-	fmt.Println("Server running in http://localhost:3000")
+	displayAddr := envConfig.ADDR
+	if strings.HasPrefix(displayAddr, ":") {
+		displayAddr = "localhost" + displayAddr
+	}
+	fmt.Printf("Server running in http://%s\n", displayAddr)
 	if err := app.ListenAndServe(); err != nil {
 		panic(err)
 	}
