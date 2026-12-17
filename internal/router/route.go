@@ -153,5 +153,7 @@ func (c *RouteConfig) SetupAPIRoutes() {
 			r.Get("/cogs/{menuID}", c.APICogsDetailHandler.Show)
 			r.Get("/reports/usage/{date}", c.APIUsageHandler.Show)
 		})
+
+		r.NotFound(middleware.APINotFound)
 	})
 }

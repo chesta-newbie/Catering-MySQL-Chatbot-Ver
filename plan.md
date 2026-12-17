@@ -229,11 +229,14 @@ Status: `[x]`
   - Perbandingan JSON vs HTML: `/cogs/4` memuat `Rp8.293`, `Rp14,40`, `Rp2.160`; `/reports/usage/2026-12-02` memuat `450000`, `60000`, `Belum dicatat`, `6` — cocok dengan JSON. Contoh `price_per_base_unit` di Catatan M1.1 dikoreksi `Rp14,4` → `Rp14,40` (FormatRupiah memakai minDec=2). Instance `:3001` sudah dimatikan; `:3000` tetap berjalan.
 
 ### M1.4 — Konsistensi API
-Status: `[ ]`
+Status: `[x]`
 - Kerjakan: rute `/api/v1/*` yang tidak dikenal mengembalikan **JSON 404** (bukan redirect HTML); satukan logika duplikat `Authenticate` / `AuthenticateAPI` **hanya jika** perilaku tidak berubah.
 - Boleh disentuh: `internal/router/route.go`, `internal/middleware/*`.
 - 🛑 TANYA DULU: sebelum merefaktor `Authenticate`/`AuthenticateAPI` (menyentuh auth).
 - Verifikasi: `go test ./...`; test bahwa `/api/v1/tidak-ada` mengembalikan JSON 404 dan halaman web lama tetap berperilaku sama.
+- Catatan: `internal/middleware/api_not_found.go` (baru) memanggil `writeAPIError(404, "data tidak ditemukan")`; `internal/router/route.go` memasang `r.NotFound(middleware.APINotFound)` di dalam subrouter `/api/v1`. `NotFound` global aplikasi tidak diubah. Refaktor `Authenticate`/`AuthenticateAPI` **sengaja tidak dilakukan** karena bersifat opsional ("hanya jika") dan memerlukan persetujuan 🛑 — logika duplikatnya masih ada dan tetap menjadi pilihan terbuka.
+- Verifikasi aktual: `go build ./...` EXIT=0, `go vet ./...` EXIT=0, `go test ./...` EXIT=0 (test baru `TestAPINotFoundReturnsJSON404` di `internal/middleware` → 404, `Content-Type: application/json; charset=utf-8`, tanpa header `Location`, body `{"error":"data tidak ditemukan"}`).
+- Verifikasi manual (instance sementara `:3001`): `/api/v1/tidak-ada` dengan cookie OWNER → **404 JSON** `data tidak ditemukan`; tanpa cookie → **401 JSON** `belum login` (middleware auth berjalan lebih dulu — tetap JSON, bukan redirect); rute web tak dikenal `/halaman-tidak-ada` → **303** redirect ke `/` (perilaku lama tidak berubah). Instance `:3001` sudah dimatikan.
 
 ---
 
