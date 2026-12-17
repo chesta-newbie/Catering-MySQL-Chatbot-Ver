@@ -89,7 +89,7 @@ Aplikasi ini membantu dapur katering merencanakan produksi harian berdasarkan pe
 │   ├── static/               # styles.css
 │   └── templates/            # layout.html, sidebar.html, pages/, partials/
 ├── .env.example              # contoh konfigurasi
-├── docker-compose.yaml       # service opsional (postgres/mysql/redis)
+├── docker-compose.yaml       # service opsional (mysql/redis)
 ├── go.mod / go.sum
 └── README.md
 ```
@@ -135,10 +135,10 @@ File `.up.sql` **wajib** dijalankan berurutan karena ada foreign key antartabel.
 | 6 | `db/migrations/20261127141354_create_table_users.up.sql` | tabel `users` |
 | 7 | `db/seed.sql` | data demo (2 akun, bahan, harga, resep, pesanan, mutasi stok) |
 
-**Via MySQL Workbench / phpMyAdmin:** buka database `catering_db`, lalu *Import* / jalankan SQL file satu pesr satu sesuai urutan tabel di atas.
+**Via MySQL Workbench / phpMyAdmin:** buka database `catering_db`, lalu *Import* / jalankan SQL file satu per satu sesuai urutan tabel di atas.
 
 **Via CLI (bash / Command Prompt):**
-s
+
 ```bash
 mysql -u root -p catering_db < db/migrations/20261113150144_create_table_ingredients.up.sql
 mysql -u root -p catering_db < db/migrations/20261113150558_create_table_ingredient_prices.up.sql
@@ -189,11 +189,11 @@ REDIS_DB=0
 | `DB_DSN` | DSN `go-sql-driver/mysql`: `user:password@tcp(host:port)/database?parseTime=true&loc=Local`. Parameter **`parseTime=true` wajib** agar kolom `DATE`/`DATETIME` terbaca sebagai `time.Time`; `loc=Local` menjaga zona waktu lokal. Untuk XAMPP dengan root tanpa password, bagian password dikosongkan: `root:@tcp(...)`. |
 | `REDIS_HOST` | Host Redis. Default: `localhost`. |
 | `REDIS_PORT` | Port Redis. Default: `6379`. |
-| `REDIS_DB` | Nomor database Redis. Default `0` jika tidak diisi. `.env.example` memakai `1`. |
-| `REDIS_PASSWORD` | Password Redis. Kosongkan jika Redis tidak dilindungi password. `.env.example` memakai `passwordku`. |
+| `REDIS_DB` | Nomor database Redis. Default `0` jika tidak diisi. `.env.example` memakai `0`. |
+| `REDIS_PASSWORD` | Password Redis. Kosongkan jika Redis tidak dilindungi password. `.env.example` memakai placeholder `ganti_password_redis`; `docker-compose.yaml` memakai nilai ini untuk `requirepass`. |
 | `LOG_LEVEL` | Level log **angka** sesuai `logrus`: `6=Trace`, `5=Debug`, `4=Info`, `3=Warn`, `2=Error`, `1=Fatal`, `0=Panic`. Nilai bukan angka (mis. `debug`) jatuh ke `1` (Fatal). |
 
-> **Catatan penting:** `.env.example` yang dikirimkan masih memakai `catering_planning_db`, `root:12345`, `REDIS_DB=1`, dan `REDIS_PASSWORD=passwordku`, serta variabel `POSTGRES_*` / `MYSQL_*` yang dipakai `docker-compose.yaml`. Sesuaikan dengan database yang Anda buat di bagian 5. Selain itu, `godotenv.Load()` **tidak menimpa** variabel lingkungan yang sudah ada di shell — jika `DB_DSN` sudah diekspor di terminal, nilai itulah yang akan dipakai aplikasi.
+> **Catatan penting:** `.env.example` sekarang memakai `catering_db`, nilai placeholder (bukan kredensial asli), `REDIS_DB=0`, serta hanya variabel `MYSQL_*` dan `REDIS_*` — service Postgres sudah dihapus dari `docker-compose.yaml`. Variabel `MYSQL_*` dipakai oleh compose, sedangkan aplikasi membaca `DB_DSN`; keduanya harus diisi dengan nilai yang saling cocok. Sesuaikan dengan database yang Anda buat di bagian 5. Selain itu, `godotenv.Load()` **tidak menimpa** variabel lingkungan yang sudah ada di shell — jika `DB_DSN` sudah diekspor di terminal, nilai itulah yang akan dipakai aplikasi.
 
 ---
 

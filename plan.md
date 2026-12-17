@@ -94,7 +94,7 @@ Status: `[x]`
   - Tidak ada build/test yang gagal, sehingga 🛑 tidak terpicu. Pertanyaan terbuka: kapan 57 file tersebut diformat (M0.2 / tugas terpisah)?
 
 ### M0.2 — Seragamkan konfigurasi
-Status: `[ ]`
+Status: `[x]`
 - Tujuan: `.env.example`, README, dan docker-compose konsisten.
 - Kerjakan:
   - `.env.example`: nama DB `catering_db`, nilai **placeholder** (bukan nilai yang menyerupai kredensial asli).
@@ -105,6 +105,8 @@ Status: `[ ]`
 - Verifikasi: `docker compose config` valid (jika Docker tersedia; jika tidak, laporkan tidak bisa diverifikasi).
 - Selesai bila: README + `.env.example` + compose tidak saling bertentangan.
 - 🛑 TANYA DULU: sebelum menghapus service Postgres dari compose, dan sebelum menjalankan `docker compose up`.
+- Catatan: konfirmasi penghapusan Postgres sudah diberikan pemilik ("ya hapus aja" + "lanjut dengan MySQL dulu") setelah diskusi Postgres vs MySQL; keputusan dipertahankan **MySQL**. `.env.example` → `catering_db`, placeholder `ganti_*`, tanpa `POSTGRES_*`, `REDIS_DB=0`. Compose → service `postgres` dan volume `postgres_data` dihapus; Redis `command: --requirepass ${REDIS_PASSWORD}` + healthcheck via `REDISCLI_AUTH`; healthcheck MySQL via `${MYSQL_ROOT_PASSWORD}` (`$$` untuk escaping Compose). README §4/§6 diselaraskan; 2 typo diperbaiki. `.env` dan kode Go tidak disentuh; `docker compose up` tidak dijalankan.
+- Verifikasi aktual: `docker`, `PyYAML`, dan `ruby` **tidak tersedia** → `docker compose config` tidak bisa diverifikasi; YAML diperiksa manual (indentasi, flow-list, escaping `$$`). Pencarian sisa referensi hanya menemukan kalimat historis README §3 dan catatan penghapusan di §6 (keduanya disengaja). `git ls-files --eol` → `i/lf w/lf` untuk ketiga file (line ending tidak berubah).
 
 ### M0.3 — Perbaikan kecil `main.go`
 Status: `[ ]`
