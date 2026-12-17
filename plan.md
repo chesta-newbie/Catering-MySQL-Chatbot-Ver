@@ -80,12 +80,18 @@ Bentuk respons **endpoint lain belum ditetapkan**. Lihat 🛑 di M1.1.
 Branch: `chore/m0-foundation`
 
 ### M0.1 — Cek baseline
-Status: `[ ]`
+Status: `[x]`
 - Tujuan: mengetahui kondisi repo sebelum ada perubahan.
 - Kerjakan: jalankan `gofmt -l .`, `go build ./...`, `go vet ./...`, `go test ./...` dan catat hasilnya apa adanya.
 - Boleh disentuh: tidak ada (hanya baca dan jalankan).
 - Selesai bila: laporan berisi hasil keempat perintah, termasuk kegagalan yang sudah ada sebelumnya.
 - 🛑 TANYA DULU: jika ada build/test yang sudah gagal, tanya apakah diperbaiki di M0 atau dibiarkan.
+- Catatan (baseline, dijalankan dari branch `chore/m0-foundation`):
+  - `gofmt -l .` → EXIT=0, **mencantumkan 57 file** yang belum terformat (mulai `cmd/web/main.go` sampai `web/render.go`). Sesuai AGENTS.md bagian 6, kondisi ini belum memenuhi syarat "tanpa output"; tidak diubah di tugas ini karena "Boleh disentuh: tidak ada".
+  - `go build ./...` → EXIT=0, tanpa output (lolos).
+  - `go vet ./...` → EXIT=0, tanpa output (lolos).
+  - `go test ./...` → EXIT=0, semua paket `[no test files]` (belum ada test sama sekali).
+  - Tidak ada build/test yang gagal, sehingga 🛑 tidak terpicu. Pertanyaan terbuka: kapan 57 file tersebut diformat (M0.2 / tugas terpisah)?
 
 ### M0.2 — Seragamkan konfigurasi
 Status: `[ ]`
